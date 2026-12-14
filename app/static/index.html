@@ -1,31 +1,32 @@
 <!doctype html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SL Firmware Factory</title>
-  <link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-  <header><div class="brand">SL <span>Firmware Factory</span></div><small>SEM LIMITE TELECOM · DESENVOLVIMENTO</small></header>
-  <main>
-    <section class="intro">
-      <p class="eyebrow">CENTRAL DE FIRMWARE ONU</p>
-      <h1>Gerencie seus firmwares em um só lugar.</h1>
-      <p>Base inicial para catálogo, validação e organização de firmwares e perfis de ONU.</p>
-      <div class="status" id="status">Carregando sistema...</div>
-    </section>
-    <section class="panel">
-      <h2>Fabricantes previstos</h2>
-      <div id="manufacturers" class="manufacturers"></div>
-    </section>
-    <section class="panel">
-      <h2>Repositório local</h2>
-      <p id="count">Consultando banco de dados...</p>
-      <p class="notice">Nesta versão, pesquisa em sites de fabricantes, download, modificação de firmware e atualização de ONU ainda não estão habilitados.</p>
-    </section>
-    <footer>SL Firmware Factory · Versão DEV 0.1.0</footer>
-  </main>
-  <script src="/static/app.js"></script>
-</body>
-</html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SL Firmware Factory</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><header><div class="brand">SL <span>Firmware Factory</span></div><small>SEM LIMITE TELECOM · DEV 0.2.0</small></header>
+<main>
+<section class="hero"><p class="eyebrow">CENTRAL DE FIRMWARE ONU</p><h1>Organize, catalogue e valide seus firmwares.</h1>
+<p>Base local para Huawei, FiberHome, ZTE, VSOL e Intelbras.</p><div id="status" class="status">Iniciando...</div></section>
+<section class="stats"><div class="stat"><b id="firmware-count">0</b><span>Firmwares cadastrados</span></div><div class="stat"><b id="source-count">0</b><span>Fontes registradas</span></div></section>
+<section class="panel"><h2>Fabricantes prioritários</h2><div id="manufacturers" class="manufacturers"></div></section>
+<div class="columns">
+<section class="panel"><h2>Importar firmware</h2><p class="muted">Adicione um arquivo obtido legitimamente. O sistema calcula o SHA-256 e sinaliza duplicados.</p>
+<form id="firmware-form" enctype="multipart/form-data">
+<label>Fabricante<select name="manufacturer" id="manufacturer" required></select></label>
+<label>Modelo exato<input name="model" required placeholder="Ex.: modelo da ONU"></label>
+<label>Revisão de hardware<input name="hardware_revision" placeholder="Ex.: V1.0"></label>
+<label>Versão do firmware<input name="version" required placeholder="Ex.: Vx.y.z"></label>
+<label>URL oficial de origem<input name="source_url" type="url" placeholder="https://..."></label>
+<label>Arquivo do firmware<input name="file" type="file" required accept=".bin,.img,.rom,.trx,.chk,.dat,.zip,.gz,.tar"></label>
+<label>Observações<textarea name="notes" rows="2"></textarea></label>
+<button type="submit">Importar e calcular SHA-256</button><p id="firmware-message" class="message"></p></form></section>
+<section class="panel"><h2>Cadastrar fonte oficial</h2><p class="muted">Cadastre páginas de suporte e downloads autorizadas de cada fabricante.</p>
+<form id="source-form">
+<label>Fabricante<select name="manufacturer" class="manufacturer-select" required></select></label>
+<label>Nome da fonte<input name="name" required placeholder="Portal de suporte / downloads"></label>
+<label>URL HTTPS<input name="url" type="url" required placeholder="https://..."></label>
+<label>Observações<textarea name="notes" rows="2"></textarea></label>
+<button type="submit">Salvar fonte</button><p id="source-message" class="message"></p></form></section></div>
+<section class="panel"><h2>Repositório de firmware</h2><div class="table-wrap"><table><thead><tr><th>Fabricante</th><th>Modelo / revisão</th><th>Versão</th><th>SHA-256</th><th>Validação</th></tr></thead><tbody id="firmware-rows"><tr><td colspan="5">Nenhum firmware cadastrado.</td></tr></tbody></table></div></section>
+<section class="panel"><h2>Fontes cadastradas</h2><div id="source-list" class="source-list">Nenhuma fonte cadastrada.</div></section>
+<p class="warning"><b>Importante:</b> importar um arquivo não confirma compatibilidade. Esta versão não modifica firmware, não remove assinaturas e não grava imagens em ONUs ou OLTs. A pesquisa automática e os adaptadores oficiais serão implementados após validar as regras de acesso de cada portal.</p>
+<footer>SL Firmware Factory · DEV 0.2.0 · Dados armazenados localmente</footer>
+</main><script src="/static/app.js"></script></body></html>
