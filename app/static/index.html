@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SL Firmware Factory</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header><div class="brand">SL <span>Firmware Factory</span></div><small>SEM LIMITE TELECOM · DESENVOLVIMENTO</small></header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">CENTRAL DE FIRMWARE ONU</p>
+      <h1>Gerencie seus firmwares em um só lugar.</h1>
+      <p>Base inicial para catálogo, validação e organização de firmwares e perfis de ONU.</p>
+      <div class="status" id="status">Carregando sistema...</div>
+    </section>
+    <section class="panel">
+      <h2>Fabricantes previstos</h2>
+      <div id="manufacturers" class="manufacturers"></div>
+    </section>
+    <section class="panel">
+      <h2>Repositório local</h2>
+      <p id="count">Consultando banco de dados...</p>
+      <p class="notice">Nesta versão, pesquisa em sites de fabricantes, download, modificação de firmware e atualização de ONU ainda não estão habilitados.</p>
+    </section>
+    <footer>SL Firmware Factory · Versão DEV 0.1.0</footer>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
