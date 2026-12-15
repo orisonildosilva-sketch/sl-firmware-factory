@@ -1,5 +1,5 @@
 #define MyAppName "SL Firmware Factory"
-#define MyAppVersion "0.6.0"
+#define MyAppVersion "0.7.0"
 #define MyAppPublisher "Sem Limite Telecom"
 #define MyAppExeName "SLFirmwareFactory.exe"
 

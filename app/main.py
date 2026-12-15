@@ -24,9 +24,10 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from olt_inventory import router as olt_inventory_router
 from asset_registry import router as asset_registry_router
+from firmware_management import router as firmware_management_router
 
 APP_NAME = "SL Firmware Factory"
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/orisonildosilva-sketch/sl-firmware-factory-updates/main/latest.json"
 UPDATE_RELEASE_PREFIX = "https://github.com/orisonildosilva-sketch/sl-firmware-factory-updates/releases/download/"
 DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SemLimite" / "SLFirmwareFactory"
@@ -47,6 +48,7 @@ app = FastAPI(title=APP_NAME)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(olt_inventory_router)
 app.include_router(asset_registry_router)
+app.include_router(firmware_management_router)
 MANUFACTURERS = ["Huawei", "FiberHome", "ZTE", "VSOL", "Intelbras", "TP-Link"]
 
 def db():

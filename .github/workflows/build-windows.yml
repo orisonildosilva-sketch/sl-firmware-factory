@@ -57,7 +57,7 @@ jobs:
       - name: Publish release and update manifest
         uses: actions/github-script@v7
         env:
-          APP_VERSION: "0.6.0"
+          APP_VERSION: "0.7.0"
         with:
           # Requires UPDATES_REPO_TOKEN with write access to sl-firmware-factory-updates.
           github-token: ${{ secrets.UPDATES_REPO_TOKEN }}
@@ -92,7 +92,7 @@ jobs:
               if (e.status !== 404) throw e;
               const created = await github.request("POST /repos/{owner}/{repo}/releases", {
                 owner, repo, tag_name: tag, name: "SL Firmware Factory " + version,
-                body: "Atualização 0.6.0 do SL Firmware Factory para Windows, com inventário OLT/ONU e cadastro de ativos."
+                body: "Versão 0.7.0: catálogo de firmware, perfis FTP e tarefas auditáveis em simulação."
               });
               release = created.data;
             }
@@ -112,7 +112,7 @@ jobs:
               published: true,
               package_url: "https://github.com/" + owner + "/" + repo + "/releases/download/" + tag + "/" + assetName,
               sha256,
-              release_notes: "Atualização " + version + " do SL Firmware Factory."
+              release_notes: "Versão " + version + " do SL Firmware Factory: gerenciamento controlado de firmware."
             };
             let sha;
             try {

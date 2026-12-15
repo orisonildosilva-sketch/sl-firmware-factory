@@ -100,7 +100,7 @@ oltForm?.addEventListener("submit",async e=>{
   const d=await api("/api/olts/inventory",{method:"POST",body:new FormData(oltForm)});
   const ident=d.identity||{};
   const escRows=rows=>rows?.length?rows.map(x=>"<tr><td class='hash'>"+esc(x.oid)+"</td><td>"+esc(x.value)+"</td></tr>").join(""):"<tr><td colspan='2'>Não informado pela OLT.</td></tr>";
-  panel.innerHTML="<h2>"+esc(d.vendor)+" "+esc(d.model_selected)+" · "+esc(d.host)+"</h2><div class='olt-summary'><div><b>"+esc(ident.name||"—")+"</b><span>Nome do equipamento</span></div><div><b>"+esc(d.counts.interfaces)+"</b><span>Interfaces</span></div><div><b>"+esc(d.counts.physical_entities)+"</b><span>Componentes físicos</span></div></div><p>"+esc(ident.description||"Descrição não retornada")+"</p><p class='muted'>Object ID: "+esc(ident.object_id||"—")+" · Uptime: "+esc(ident.uptime||"—")+"</p><h3>Interfaces</h3><div class='table-wrap'><table><thead><tr><th>OID</th><th>Valor</th></tr></thead><tbody>"+escRows(d.interfaces)+"</tbody></table></div><h3>Componentes físicos</h3><div class='table-wrap'><table><thead><tr><th>OID</th><th>Descrição</th></tr></thead><tbody>"+escRows(d.physical_entities)+"</tbody></table></div><h3>Limitações desta leitura</h3><ul>"+d.limitations.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>";
+  panel.innerHTML="<h2>"+esc(d.vendor)+" "+esc(d.model_selected)+" · "+esc(d.host)+"</h2><p class='muted'>Inventário salvo automaticamente · ID local #"+esc(d.asset_id)+" · Fabricante detectado: "+esc(d.detected_vendor)+(d.vendor_match===false?" · ATENÇÃO: fabricante selecionado diverge da identificação SNMP.":"")+"</p><div class='olt-summary'><div><b>"+esc(ident.name||"—")+"</b><span>Nome do equipamento</span></div><div><b>"+esc(d.counts.interfaces)+"</b><span>Interfaces</span></div><div><b>"+esc(d.counts.physical_entities)+"</b><span>Componentes físicos</span></div></div><p>"+esc(ident.description||"Descrição não retornada")+"</p><p class='muted'>Object ID: "+esc(ident.object_id||"—")+" · Uptime: "+esc(ident.uptime||"—")+"</p><h3>Interfaces</h3><div class='table-wrap'><table><thead><tr><th>OID</th><th>Valor</th></tr></thead><tbody>"+escRows(d.interfaces)+"</tbody></table></div><h3>Componentes físicos</h3><div class='table-wrap'><table><thead><tr><th>OID</th><th>Descrição</th></tr></thead><tbody>"+escRows(d.physical_entities)+"</tbody></table></div><h3>Limitações desta leitura</h3><ul>"+d.limitations.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>";
   message.textContent="Leitura concluída. Nenhuma configuração foi alterada.";
  }catch(err){message.textContent=err.message;panel.innerHTML="<h2>Resultado do inventário</h2><p class='message error'>"+esc(err.message)+"</p>"}
  finally{button.disabled=false;button.textContent="Ler inventário da OLT"}
@@ -115,7 +115,7 @@ async function loadAssetRegistry(){
  select.innerHTML='<option value="">Selecione a OLT</option>'+olts.map(o=>'<option value="'+o.id+'">'+esc(o.name)+' · '+esc(o.management_ip)+'</option>').join("");
  if(olts.some(o=>String(o.id)===selected))select.value=selected;
  $("asset-olt-rows").innerHTML=olts.length?olts.map(o=>'<tr><td>'+esc(o.name)+'</td><td>'+esc(o.vendor)+' / '+esc(o.model)+'</td><td class="hash">'+esc(o.management_ip)+'</td><td>'+esc(o.pop||"—")+'</td><td>'+esc(o.firmware_version||"—")+'</td><td>'+esc(o.onu_count)+'</td></tr>').join(""):'<tr><td colspan="6">Nenhuma OLT cadastrada.</td></tr>';
- $("asset-onu-rows").innerHTML=onus.length?onus.map(n=>'<tr><td class="hash">'+esc(n.serial_number)+'</td><td>'+esc(n.olt_name)+'</td><td>'+esc(n.model||"—")+'</td><td>'+esc(n.pon_port||"—")+'</td><td class="hash">'+esc(n.mac_address||"—")+'</td><td>'+esc(n.status)+'</td><td>'+esc(n.rx_power_dbm||"—")+'</td><td>'+esc(n.customer_ref||"—")+'</td></tr>').join(""):'<tr><td colspan="8">Nenhuma ONU cadastrada.</td></tr>';
+ $("asset-onu-rows").innerHTML=onus.length?onus.map(n=>'<tr><td class="hash">'+esc(n.id)+'</td><td class="hash">'+esc(n.serial_number)+'</td><td>'+esc(n.olt_name)+'</td><td>'+esc(n.model||"—")+'</td><td>'+esc(n.pon_port||"—")+'</td><td class="hash">'+esc(n.mac_address||"—")+'</td><td>'+esc(n.status)+'</td><td>'+esc(n.rx_power_dbm||"—")+'</td><td>'+esc(n.customer_ref||"—")+'</td></tr>').join(""):'<tr><td colspan="8">Nenhuma ONU cadastrada.</td></tr>';
  $("asset-audit-rows").innerHTML=audit.length?audit.map(a=>'<tr><td>'+esc(a.created_at)+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.asset_type)+'</td><td>'+esc(a.summary)+'</td></tr>').join(""):'<tr><td colspan="4">Sem registros.</td></tr>';
 }
 $("asset-olt-form")?.addEventListener("submit",async e=>{
@@ -130,3 +130,46 @@ $("asset-onu-form")?.addEventListener("submit",async e=>{
 });
 $("asset-refresh")?.addEventListener("click",()=>loadAssetRegistry().catch(e=>alert(e.message)));
 loadAssetRegistry().catch(e=>console.warn("Inventário de ativos:",e.message));
+
+
+// Firmware management screens: catalog, FTP profiles and dry-run tasks.
+async function loadFirmwareManagement(){
+ const [firmwares,profiles,tasks]=await Promise.all([
+  api("/api/firmware-management/firmwares"),
+  api("/api/firmware-management/ftp-profiles"),
+  api("/api/firmware-management/tasks")
+ ]);
+ $("managed-firmware-rows").innerHTML=firmwares.length?firmwares.map(f=>'<tr><td>'+f.id+'</td><td>'+esc(f.vendor)+'</td><td>'+esc(f.model)+'<small>'+esc(f.hardware_revision||"Revisão não informada")+'</small></td><td>'+esc(f.version)+'</td><td>'+esc(f.file_name)+'</td><td class="hash" title="'+esc(f.sha256)+'">'+esc(f.sha256.slice(0,18))+'…</td><td>'+esc(f.validation_status)+'</td></tr>').join(""):'<tr><td colspan="7">Nenhum firmware no catálogo.</td></tr>';
+ $("task-firmware").innerHTML='<option value="">Selecione firmware</option>'+firmwares.map(f=>'<option value="'+f.id+'">'+esc(f.vendor+' '+f.model+' · '+f.version+' · #'+f.id)+'</option>').join("");
+ $("ftp-profile-rows").innerHTML=profiles.length?profiles.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.host)+'</td><td>'+p.port+'</td><td>'+esc(p.username)+'</td><td>'+esc(p.remote_dir)+'</td><td><button type="button" class="small-button" data-ftp-test="'+p.id+'">Testar</button></td></tr>').join(""):'<tr><td colspan="6">Nenhum perfil FTP.</td></tr>';
+ $("task-ftp").innerHTML='<option value="0">Sem perfil selecionado</option>'+profiles.map(p=>'<option value="'+p.id+'">'+esc(p.name+' · '+p.host)+'</option>').join("");
+ $("firmware-task-rows").innerHTML=tasks.length?tasks.map(t=>'<tr><td>'+t.id+'</td><td>'+esc(t.name)+'</td><td>'+esc(t.vendor+' '+t.model)+'</td><td>'+esc(t.version)+'</td><td>'+esc(t.target_scope+': '+t.target_ids)+'</td><td>'+esc(t.status)+'</td><td>'+esc(t.execution_mode)+'</td></tr>').join(""):'<tr><td colspan="7">Nenhuma tarefa criada.</td></tr>';
+}
+$("managed-firmware-form")?.addEventListener("submit",async e=>{
+ e.preventDefault();const msg=$("managed-firmware-message"),button=e.target.querySelector("button");
+ button.disabled=true;msg.textContent="Enviando arquivo e calculando SHA-256...";
+ try{const d=await api("/api/firmware-management/firmwares",{method:"POST",body:new FormData(e.target)});msg.textContent=d.message+" SHA-256: "+d.sha256;msg.className="message success";e.target.reset();await loadFirmwareManagement()}
+ catch(err){msg.textContent=err.message;msg.className="message error"}finally{button.disabled=false}
+});
+$("ftp-profile-form")?.addEventListener("submit",async e=>{
+ e.preventDefault();const msg=$("ftp-profile-message"),button=e.target.querySelector("button");
+ button.disabled=true;
+ try{const d=await api("/api/firmware-management/ftp-profiles",{method:"POST",body:new FormData(e.target)});msg.textContent=d.message;msg.className="message success";e.target.reset();e.target.elements.port.value="21";e.target.elements.remote_dir.value="/";await loadFirmwareManagement()}
+ catch(err){msg.textContent=err.message;msg.className="message error"}finally{button.disabled=false}
+});
+$("ftp-profile-rows")?.addEventListener("click",async e=>{
+ const button=e.target.closest("button[data-ftp-test]");if(!button)return;
+ const password=window.prompt("Digite a senha FTP para este teste. Ela não será salva:");
+ if(password===null)return;
+ const form=new FormData();form.append("password",password);
+ button.disabled=true;$("ftp-test-message").textContent="Testando conexão FTP...";
+ try{const d=await api("/api/firmware-management/ftp-profiles/"+button.dataset.ftpTest+"/test",{method:"POST",body:form});$("ftp-test-message").textContent=d.message+" · "+d.host+" · "+d.remote_dir;$("ftp-test-message").className="message success"}
+ catch(err){$("ftp-test-message").textContent=err.message;$("ftp-test-message").className="message error"}finally{button.disabled=false}
+});
+$("firmware-task-form")?.addEventListener("submit",async e=>{
+ e.preventDefault();const msg=$("firmware-task-message"),button=e.target.querySelector("button");
+ button.disabled=true;msg.textContent="Validando arquivo, modelo e revisão...";
+ try{const d=await api("/api/firmware-management/tasks",{method:"POST",body:new FormData(e.target)});msg.textContent=d.message;msg.className="message success";e.target.reset();await loadFirmwareManagement()}
+ catch(err){msg.textContent=err.message;msg.className="message error"}finally{button.disabled=false}
+});
+loadFirmwareManagement().catch(e=>console.warn("Gestão de firmware:",e.message));

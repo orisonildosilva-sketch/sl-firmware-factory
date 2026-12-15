@@ -4,13 +4,33 @@ Standard ENTITY-MIB and IF-MIB data is normalized into a generic physical
 hierarchy. Vendor-specific PON/ONU fields require validated vendor MIBs.
 """
 import ipaddress
+import json
+import os
 import re
 import shutil
+import sqlite3
 import subprocess
+from pathlib import Path
 
 from fastapi import APIRouter, Form, HTTPException
 
 router = APIRouter(prefix="/api/olts", tags=["OLT inventory"])
+DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SemLimite" / "SLFirmwareFactory"
+DB_PATH = DATA_DIR / "sl_firmware_factory.db"
+ENTERPRISE_HINTS = {"1.3.6.1.4.1.3902": "ZTE"}
+
+def _persist_inventory(host, vendor, family, identity, topology):
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("CREATE TABLE IF NOT EXISTS olt_assets (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, vendor TEXT NOT NULL, model TEXT NOT NULL, management_ip TEXT NOT NULL UNIQUE, pop TEXT NOT NULL DEFAULT '', firmware_version TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+        conn.execute("CREATE TABLE IF NOT EXISTS olt_poll_history (id INTEGER PRIMARY KEY AUTOINCREMENT, olt_id INTEGER NOT NULL, polled_at TEXT DEFAULT CURRENT_TIMESTAMP, identity_json TEXT NOT NULL, interfaces_json TEXT NOT NULL, components_json TEXT NOT NULL, FOREIGN KEY(olt_id) REFERENCES olt_assets(id) ON DELETE CASCADE)")
+        name = identity.get("name") or host
+        firmware = identity.get("description", "")[:500]
+        conn.execute("INSERT INTO olt_assets(name,vendor,model,management_ip,firmware_version) VALUES(?,?,?,?,?) ON CONFLICT(management_ip) DO UPDATE SET name=excluded.name,vendor=excluded.vendor,model=excluded.model,firmware_version=CASE WHEN excluded.firmware_version!='' THEN excluded.firmware_version ELSE olt_assets.firmware_version END,updated_at=CURRENT_TIMESTAMP", (name, vendor, family, host, firmware))
+        olt_id = conn.execute("SELECT id FROM olt_assets WHERE management_ip=?", (host,)).fetchone()["id"]
+        conn.execute("INSERT INTO olt_poll_history(olt_id,identity_json,interfaces_json,components_json) VALUES(?,?,?,?)", (olt_id, json.dumps(identity, ensure_ascii=False), json.dumps(topology["interfaces"], ensure_ascii=False), json.dumps(topology["components"], ensure_ascii=False)))
+        return olt_id
 
 SUPPORTED = {
     "zte_c320": ("ZTE", "C320"),
@@ -150,9 +170,16 @@ def olt_inventory(
     if not sys_descr and not sys_name:
         raise HTTPException(502, "A OLT não respondeu ao SNMP. Confira IP, rota, UDP/161, comunidade e ACL de gerenciamento.")
     topology = _build_topology(collected)
+    object_id = sys_obj[0]["value"] if sys_obj else ""
+    detected_vendor = next((v for prefix, v in ENTERPRISE_HINTS.items() if object_id == prefix or object_id.startswith(prefix + ".")), "")
+    identity = {"name": sys_name[0]["value"] if sys_name else "", "description": sys_descr[0]["value"] if sys_descr else "", "object_id": object_id, "uptime": collected.get("sysUpTime", [{}])[0].get("value", "")}
+    olt_asset_id = _persist_inventory(target, vendor, family, identity, topology)
     return {
         "connector": "SNMPv2c · leitura",
         "host": target,
+        "asset_id": olt_asset_id,
+        "detected_vendor": detected_vendor or "Não identificado pelo OID padrão",
+        "vendor_match": (detected_vendor == vendor) if detected_vendor else None,
         "vendor": vendor,
         "model_selected": family,
         "identity": {
@@ -177,3 +204,21 @@ def olt_inventory(
             "A comunidade SNMP não é armazenada pelo aplicativo."
         ],
     }
+
+@router.get("/history")
+def olt_poll_history(host: str = ""):
+    if not DB_PATH.exists():
+        return []
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        if host.strip():
+            rows = conn.execute("SELECT h.id,h.polled_at,h.identity_json,h.interfaces_json,h.components_json,o.name,o.vendor,o.model,o.management_ip,o.id AS asset_id FROM olt_poll_history h JOIN olt_assets o ON o.id=h.olt_id WHERE o.management_ip=? ORDER BY h.id DESC LIMIT 50", (host.strip(),)).fetchall()
+        else:
+            rows = conn.execute("SELECT h.id,h.polled_at,h.identity_json,h.interfaces_json,h.components_json,o.name,o.vendor,o.model,o.management_ip,o.id AS asset_id FROM olt_poll_history h JOIN olt_assets o ON o.id=h.olt_id ORDER BY h.id DESC LIMIT 50").fetchall()
+    result = []
+    for row in rows:
+        item = dict(row)
+        for key in ("identity_json", "interfaces_json", "components_json"):
+            item[key.replace("_json", "")] = json.loads(item.pop(key))
+        result.append(item)
+    return result

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SL Firmware Factory</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header><div class="brand">SL <span>Firmware Factory</span></div><div class="header-actions"><small>SEM LIMITE TELECOM · DEV 0.4.1</small><button id="update-button" type="button" class="update-button">Verificar atualizações</button></div></header>
-<div class="app-shell"><aside class="sidebar"><div class="side-title">SEM LIMITE <span>TOOLS</span></div><button class="nav-item active" data-page="home-page">▦ <span>Visão geral</span></button><button class="nav-item" data-page="scanner-page">⌕ <span>SL Network Scanner</span><i class="nav-live">DEV</i></button><button class="nav-item" data-page="olt-page">▤ <span>Inventário OLT</span><i class="nav-live">DEV</i></button><button class="nav-item" data-page="assets-page">▣ <span>Cadastro OLT / ONU</span><i class="nav-live">DEV</i></button><div class="side-caption">FIRMWARE</div><button class="nav-item" data-page="firmware-page">▤ <span>Repositório</span></button><button class="nav-item" data-page="sources-page">↗ <span>Fontes oficiais</span></button><div class="side-foot">SL FIRMWARE FACTORY<br>LOCAL · DEV 0.4.1</div></aside><main>
+<body><header><div class="brand">SL <span>Firmware Factory</span></div><div class="header-actions"><small>SEM LIMITE TELECOM · DEV 0.7.0</small><button id="update-button" type="button" class="update-button">Verificar atualizações</button></div></header>
+<div class="app-shell"><aside class="sidebar"><div class="side-title">SEM LIMITE <span>TOOLS</span></div><button class="nav-item active" data-page="home-page">▦ <span>Visão geral</span></button><button class="nav-item" data-page="scanner-page">⌕ <span>SL Network Scanner</span><i class="nav-live">DEV</i></button><button class="nav-item" data-page="olt-page">▤ <span>Inventário OLT</span><i class="nav-live">DEV</i></button><button class="nav-item" data-page="assets-page">▣ <span>Cadastro OLT / ONU</span><i class="nav-live">DEV</i></button><div class="side-caption">FIRMWARE</div><button class="nav-item" data-page="firmware-management-page">⬆ <span>Gestão de firmware</span><i class="nav-live">DEV</i></button><button class="nav-item" data-page="firmware-page">▤ <span>Repositório</span></button><button class="nav-item" data-page="sources-page">↗ <span>Fontes oficiais</span></button><div class="side-foot">SL FIRMWARE FACTORY<br>LOCAL · DEV 0.7.0</div></aside><main>
 <div id="home-page" class="page-view active"><section class="hero"><p class="eyebrow">CENTRAL DE FIRMWARE ONU</p><h1>Organize, catalogue e valide seus firmwares.</h1>
 <p>Base local para Huawei, FiberHome, ZTE, VSOL e Intelbras.</p><div id="status" class="status">Iniciando...</div><p id="update-message" class="update-message" aria-live="polite"></p></section>
 <section class="stats"><div class="stat"><b id="firmware-count">0</b><span>Firmwares cadastrados</span></div><div class="stat"><b id="source-count">0</b><span>Fontes registradas</span></div><div class="stat"><b id="device-count">0</b><span>MACs cadastrados</span></div></section>
@@ -48,7 +48,7 @@
 <button type="submit">Salvar ONU</button><p id="asset-onu-message" class="message"></p></form></section></div>
 <section class="panel"><div class="section-head"><div><h2>Inventário de OLTs</h2><p class="muted">Equipamentos cadastrados localmente.</p></div><button type="button" id="asset-refresh">Atualizar lista</button></div>
 <div class="table-wrap"><table><thead><tr><th>Identificação</th><th>Fabricante / modelo</th><th>IP gerenciamento</th><th>POP</th><th>Firmware</th><th>ONUs</th></tr></thead><tbody id="asset-olt-rows"><tr><td colspan="6">Carregando...</td></tr></tbody></table></div></section>
-<section class="panel"><h2>Inventário de ONUs / ONTs</h2><div class="table-wrap"><table><thead><tr><th>Serial</th><th>OLT</th><th>Modelo</th><th>Porta PON</th><th>MAC</th><th>Status</th><th>RX (dBm)</th><th>Contrato</th></tr></thead><tbody id="asset-onu-rows"><tr><td colspan="8">Nenhuma ONU cadastrada.</td></tr></tbody></table></div></section>
+<section class="panel"><h2>Inventário de ONUs / ONTs</h2><div class="table-wrap"><table><thead><tr><th>ID</th><th>Serial</th><th>OLT</th><th>Modelo</th><th>Porta PON</th><th>MAC</th><th>Status</th><th>RX (dBm)</th><th>Contrato</th></tr></thead><tbody id="asset-onu-rows"><tr><td colspan="9">Nenhuma ONU cadastrada.</td></tr></tbody></table></div></section>
 <section class="panel"><h2>Auditoria de cadastros</h2><div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Tipo</th><th>Resumo</th></tr></thead><tbody id="asset-audit-rows"><tr><td colspan="4">Sem registros.</td></tr></tbody></table></div></section>
 <p class="warning">Este módulo registra inventário manual. Ele ainda não provisiona nem altera OLTs/ONUs, e não lê potência óptica automaticamente. Essas funções dependem de validação por fabricante, modelo e firmware.</p>
 </section>
@@ -71,7 +71,39 @@
 <label>Observações<textarea name="notes" rows="2"></textarea></label>
 <button type="submit">Salvar fonte</button><p id="source-message" class="message"></p></form></section></div>
 <section class="panel"><h2>Repositório de firmware</h2><div class="table-wrap"><table><thead><tr><th>Fabricante</th><th>Modelo / revisão</th><th>Versão</th><th>SHA-256</th><th>Validação</th></tr></thead><tbody id="firmware-rows"><tr><td colspan="5">Nenhum firmware cadastrado.</td></tr></tbody></table></div></section>
+<section id="firmware-management-page" class="page-view">
+<section class="panel scanner-hero olt-hero"><p class="eyebrow">FIRMWARE OPERATIONS / CONTROLLED</p><h1>Gestão de firmware</h1><p>Catálogo, integridade SHA-256, perfis FTP e planejamento auditável de tarefas para ONUs.</p></section>
+<div class="warning"><b>Modo protegido:</b> nesta etapa o sistema não envia firmware à OLT/ONU, não executa comandos e não reinicia equipamentos. As tarefas são criadas em simulação até a validação do procedimento oficial por fabricante, modelo e revisão.</div>
+<div class="asset-grid">
+<section class="panel"><h2>Adicionar firmware ao catálogo</h2><form id="managed-firmware-form" enctype="multipart/form-data">
+<label>Fabricante<select name="vendor" required><option>ZTE</option><option>Huawei</option><option>FiberHome</option><option>VSOL</option><option>Intelbras</option><option>TP-Link</option></select></label>
+<label>Modelo exato<input name="model" required placeholder="Ex.: F6600P"></label>
+<label>Revisão de hardware<input name="hardware_revision" placeholder="Ex.: V2.0"></label>
+<label>Versão de destino<input name="version" required placeholder="Ex.: V6.0.10P1T2"></label>
+<label>Arquivo<input name="file" type="file" required accept=".bin,.img,.rom,.trx,.chk,.dat,.zip,.gz,.tar"></label>
+<label>Notas<textarea name="notes" rows="2"></textarea></label>
+<button type="submit">Armazenar e calcular SHA-256</button><p id="managed-firmware-message" class="message"></p></form></section>
+<section class="panel"><h2>Cadastrar perfil FTP</h2><form id="ftp-profile-form">
+<label>Nome do perfil<input name="name" required placeholder="FTP Guarulhos"></label>
+<label>Servidor / IP<input name="host" required placeholder="192.168.10.20"></label>
+<label>Porta<input name="port" type="number" min="1" max="65535" value="21" required></label>
+<label>Usuário<input name="username" required></label>
+<label>Diretório remoto<input name="remote_dir" value="/" required></label>
+<label>Segurança<select name="use_tls"><option value="false">FTP</option><option value="true">FTP explícito com TLS</option></select></label>
+<p class="muted">A senha é solicitada somente no teste de conexão e não é salva.</p>
+<button type="submit">Salvar perfil</button><p id="ftp-profile-message" class="message"></p></form></section></div>
+<section class="panel"><h2>Firmware disponíveis</h2><div class="table-wrap"><table><thead><tr><th>ID</th><th>Fabricante</th><th>Modelo / revisão</th><th>Versão</th><th>Arquivo</th><th>SHA-256</th><th>Status</th></tr></thead><tbody id="managed-firmware-rows"><tr><td colspan="7">Carregando...</td></tr></tbody></table></div></section>
+<section class="panel"><h2>Perfis FTP cadastrados</h2><div class="table-wrap"><table><thead><tr><th>Nome</th><th>Servidor</th><th>Porta</th><th>Usuário</th><th>Diretório</th><th>Teste</th></tr></thead><tbody id="ftp-profile-rows"><tr><td colspan="6">Carregando...</td></tr></tbody></table></div><p id="ftp-test-message" class="message"></p></section>
+<section class="panel"><h2>Criar tarefa de atualização (simulação)</h2><form id="firmware-task-form" class="olt-form">
+<label>Nome da tarefa<input name="name" required placeholder="Lote de homologação POP Centro"></label>
+<label>Firmware<select name="firmware_id" id="task-firmware" required><option value="">Cadastre firmware primeiro</option></select></label>
+<label>Perfil FTP (opcional)<select name="ftp_profile_id" id="task-ftp"><option value="0">Sem perfil selecionado</option></select></label>
+<label>Escopo<select name="target_scope"><option value="onu">ONUs individuais</option><option value="pon" disabled>PON (aguardando validação)</option></select></label>
+<label>IDs das ONUs<input name="target_ids" required placeholder="Ex.: 1,2,3"></label>
+<button type="submit">Criar tarefa em simulação</button><p id="firmware-task-message" class="message"></p></form><p class="muted">Use os IDs internos exibidos no inventário. A tarefa verifica modelo/revisão e integridade do arquivo, mas não transmite firmware.</p></section>
+<section class="panel"><h2>Fila de tarefas</h2><div class="table-wrap"><table><thead><tr><th>ID</th><th>Tarefa</th><th>Equipamento</th><th>Versão</th><th>Alvos</th><th>Status</th><th>Modo</th></tr></thead><tbody id="firmware-task-rows"><tr><td colspan="7">Nenhuma tarefa.</td></tr></tbody></table></div></section>
+</section>
 <section id="sources-page" class="page-view panel"><h2>Fontes cadastradas</h2><div id="source-list" class="source-list">Nenhuma fonte cadastrada.</div></section>
 </div><p class="warning"><b>Importante:</b> a busca MAC consulta o cache de vizinhos IPv4 do Windows e a tabela ARP após sondar a sub-rede local. MACs de outras VLANs/sub-redes não atravessam roteadores; equipamentos com isolamento de clientes também podem não aparecer. A busca não acessa nem altera os equipamentos. MAC manual é permitido. Importar firmware não confirma compatibilidade; esta versão não modifica firmware nem grava imagens em ONUs/OLTs.</p>
-<footer>SL Firmware Factory · DEV 0.4.1 · Dados armazenados localmente</footer>
+<footer>SL Firmware Factory · DEV 0.7.0 · Dados armazenados localmente</footer>
 </main></div><script src="/static/app.js"></script></body></html>
