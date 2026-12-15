@@ -23,6 +23,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from olt_inventory import router as olt_inventory_router
+from asset_registry import router as asset_registry_router
 
 APP_NAME = "SL Firmware Factory"
 APP_VERSION = "0.5.0"
@@ -45,6 +46,7 @@ STATIC_DIR = resource_path("app/static")
 app = FastAPI(title=APP_NAME)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(olt_inventory_router)
+app.include_router(asset_registry_router)
 MANUFACTURERS = ["Huawei", "FiberHome", "ZTE", "VSOL", "Intelbras", "TP-Link"]
 
 def db():
