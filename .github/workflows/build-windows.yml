@@ -73,12 +73,14 @@ jobs:
             const repo = "sl-firmware-factory-updates";
             const version = process.env.APP_VERSION;
             const tag = "v" + version;
-            const api = await github.getOctokit(token);
+            const { getOctokit } = require("@actions/github");
+            const api = getOctokit(token);
             let release;
             try {
               const existing = await api.rest.repos.getReleaseByTag({owner, repo, tag});
               release = existing.data;
-              await api.rest.repos.deleteReleaseAsset({owner, repo, asset_id: release.assets.find(a => a.name === "SL_Firmware_Factory_Setup_Windows.exe")?.id}).catch(()=>{});
+              const oldAsset = release.assets.find(a => a.name === "SL_Firmware_Factory_Setup_Windows.exe");
+              if (oldAsset) await api.rest.repos.deleteReleaseAsset({owner, repo, asset_id: oldAsset.id});
             } catch (e) {
               if (e.status !== 404) throw e;
               const created = await api.rest.repos.createRelease({
@@ -88,11 +90,9 @@ jobs:
               release = created.data;
             }
             const assetName = "SL_Firmware_Factory_Setup_Windows.exe";
-            const uploadUrl = release.upload_url.replace("{?name,label}", "") + "?name=" + assetName;
-            await api.request({
-              method: "POST", url: uploadUrl,
-              headers: { "content-type": "application/octet-stream", "content-length": data.length },
-              data
+            await api.rest.repos.uploadReleaseAsset({
+              owner, repo, release_id: release.id, name: assetName, data,
+              headers: { "content-type": "application/octet-stream", "content-length": data.length }
             });
             const manifest = {
               application: "SL Firmware Factory",
