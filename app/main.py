@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 APP_NAME = "SL Firmware Factory"
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.4.1"
 UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/orisonildosilva-sketch/sl-firmware-factory-updates/main/latest.json"
 UPDATE_RELEASE_PREFIX = "https://github.com/orisonildosilva-sketch/sl-firmware-factory-updates/releases/download/"
 DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SemLimite" / "SLFirmwareFactory"
@@ -232,50 +232,105 @@ async def add_firmware(manufacturer: str = Form(...), model: str = Form(...),
             "status": "Pendente de validação",
             "message": "Firmware armazenado. Compatibilidade ainda precisa ser confirmada."}
 
+def run_powershell_json(command, timeout=12):
+    """Run a read-only Windows network query and decode its JSON output."""
+    try:
+        proc = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command],
+            capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace"
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return []
+        data = json.loads(proc.stdout.strip())
+        return data if isinstance(data, list) else [data]
+    except Exception:
+        return []
+
+
 def get_local_networks():
     if os.name != "nt":
-        raise HTTPException(501, "A busca automática está implementada para Windows nesta versão.")
-    try:
-        raw = subprocess.run(["ipconfig"], capture_output=True, text=True, timeout=8,
-                             encoding="mbcs", errors="replace").stdout
-    except Exception as exc:
-        raise HTTPException(500, f"Não foi possível consultar interfaces de rede: {exc}")
-    ips = re.findall(r"(?:IPv4 Address|Endereço IPv4)[^:\n]*:\s*([0-9.]+)", raw, re.I)
-    masks = re.findall(r"(?:Subnet Mask|Máscara de Sub-rede)[^:\n]*:\s*([0-9.]+)", raw, re.I)
+        raise HTTPException(501, "A busca automática está disponível somente no Windows.")
     networks = []
-    for ip, mask in zip(ips, masks):
+    # Query Windows IP interfaces directly instead of pairing localized ipconfig lines.
+    rows = run_powershell_json(
+        "Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred | "
+        "Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | "
+        "Select-Object IPAddress,PrefixLength,InterfaceAlias | ConvertTo-Json -Compress"
+    )
+    for row in rows:
         try:
-            iface = ipaddress.IPv4Interface(f"{ip}/{mask}")
-            if not iface.ip.is_loopback and not iface.ip.is_link_local and iface.network.num_addresses <= 1024:
-                networks.append({"ip": str(iface.ip), "network": iface.network})
-        except ValueError:
+            iface = ipaddress.IPv4Interface(f"{row['IPAddress']}/{int(row['PrefixLength'])}")
+            if iface.ip.is_loopback or iface.ip.is_link_local or iface.network.num_addresses > 1024:
+                continue
+            networks.append({"ip": str(iface.ip), "network": iface.network,
+                             "interface": str(row.get("InterfaceAlias", "Interface"))})
+        except (KeyError, ValueError, TypeError):
             continue
+    # Fallback for Windows installations where the NetTCPIP PowerShell module is unavailable.
     if not networks:
-        raise HTTPException(400, "Não encontrei uma rede IPv4 local adequada. Verifique o cabo/Wi-Fi e a configuração IP.")
+        try:
+            raw = subprocess.run(["ipconfig"], capture_output=True, text=True, timeout=8,
+                                 encoding="mbcs", errors="replace").stdout
+            ips = re.findall(r"(?:IPv4 Address|Endereço IPv4)[^:\\n]*:\\s*([0-9.]+)", raw, re.I)
+            masks = re.findall(r"(?:Subnet Mask|Máscara de Sub-rede)[^:\\n]*:\\s*([0-9.]+)", raw, re.I)
+            for ip, mask in zip(ips, masks):
+                iface = ipaddress.IPv4Interface(f"{ip}/{mask}")
+                if not iface.ip.is_loopback and not iface.ip.is_link_local and iface.network.num_addresses <= 1024:
+                    networks.append({"ip": str(iface.ip), "network": iface.network, "interface": "ipconfig"})
+        except Exception:
+            pass
+    # De-duplicate interfaces that report the same subnet.
+    unique = {}
+    for item in networks:
+        unique[(item["ip"], str(item["network"]))] = item
+    networks = list(unique.values())
+    if not networks:
+        raise HTTPException(400, "Não encontrei uma rede IPv4 local adequada. Verifique a conexão e o endereço IP do computador.")
     return networks
+
 
 def ping_host(ip):
     try:
-        p = subprocess.run(["ping", "-n", "1", "-w", "350", str(ip)],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1.5)
-        return p.returncode == 0
+        subprocess.run(["ping", "-n", "1", "-w", "700", str(ip)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+        # Ping is used to populate the Windows neighbor/ARP cache; a device need not answer ICMP.
+        return True
     except Exception:
         return False
 
+
 def read_arp_table():
+    found = {}
+    # Get-NetNeighbor reads the Windows IPv4 neighbor cache, including entries not printed
+    # by arp.exe on some Windows builds/locales.
+    rows = run_powershell_json(
+        "Get-NetNeighbor -AddressFamily IPv4 | "
+        "Where-Object { $_.State -notin @('Incomplete','Unreachable') -and $_.LinkLayerAddress -match '^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$' } | "
+        "Select-Object IPAddress,LinkLayerAddress | ConvertTo-Json -Compress",
+        timeout=8
+    )
+    for row in rows:
+        try:
+            ip = str(ipaddress.IPv4Address(row["IPAddress"]))
+            mac = str(row["LinkLayerAddress"]).replace("-", ":").upper()
+            if MAC_RE.match(mac) and mac != "FF:FF:FF:FF:FF:FF":
+                found[ip] = mac
+        except (KeyError, ValueError, TypeError):
+            continue
+    # Merge arp.exe as a compatibility fallback.
     try:
         raw = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=5,
                              encoding="mbcs", errors="replace").stdout
+        for line in raw.splitlines():
+            match = re.search(r"\\b(\\d{1,3}(?:\\.\\d{1,3}){3})\\s+([0-9a-f]{2}(?:[-:][0-9a-f]{2}){5})\\b", line, re.I)
+            if match:
+                mac = match.group(2).replace("-", ":").upper()
+                if MAC_RE.match(mac) and mac != "FF:FF:FF:FF:FF:FF":
+                    found[match.group(1)] = mac
     except Exception:
-        return {}
-    found = {}
-    for line in raw.splitlines():
-        match = re.search(r"\b(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-f]{2}(?:[-:][0-9a-f]{2}){5})\b", line, re.I)
-        if match:
-            mac = match.group(2).replace("-", ":").upper()
-            if mac != "FF:FF:FF:FF:FF:FF":
-                found[match.group(1)] = mac
+        pass
     return found
+
 
 @app.post("/api/network/scan")
 def scan_network():
@@ -284,12 +339,11 @@ def scan_network():
     for item in networks:
         hosts = list(item["network"].hosts())
         if len(hosts) > 1022:
-            raise HTTPException(400, "A rede é muito grande para varredura automática. Use uma sub-rede menor.")
+            raise HTTPException(400, f"A rede {item['network']} é grande demais para varredura automática. Use uma sub-rede menor.")
         scanned.update(str(ip) for ip in hosts)
-    with ThreadPoolExecutor(max_workers=64) as pool:
-        futures = [pool.submit(ping_host, ip) for ip in scanned]
-        for future in as_completed(futures):
-            future.result()
+    # Populate the neighbor cache with a concurrent sweep, then collect Windows neighbor entries.
+    with ThreadPoolExecutor(max_workers=96) as pool:
+        list(pool.map(ping_host, scanned))
     arp = read_arp_table()
     results = []
     for ip, mac in sorted(arp.items(), key=lambda x: tuple(int(v) for v in x[0].split("."))):
@@ -301,9 +355,9 @@ def scan_network():
                 VALUES(?,?,?,?) ON CONFLICT(mac_address) DO UPDATE SET
                 ip_address=excluded.ip_address, updated_at=CURRENT_TIMESTAMP""",
                 (item["mac_address"], item["ip_address"], "Encontrado na rede", "Detectado por varredura local"))
-    return {"networks": [{"ip":n["ip"],"cidr":str(n["network"])} for n in networks],
+    return {"networks": [{"ip":n["ip"],"cidr":str(n["network"]), "interface": n["interface"]} for n in networks],
             "count": len(results), "devices": results,
-            "message": "Varredura concluída. A tabela ARP mostra dispositivos que responderam ou foram aprendidos pela rede."}
+            "message": "Varredura concluída usando o cache de vizinhos IPv4 do Windows e a tabela ARP."}
 
 @app.get("/api/devices")
 def list_devices(q: str = ""):
