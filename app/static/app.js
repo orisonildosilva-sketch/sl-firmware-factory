@@ -48,3 +48,23 @@ async function installUpdate(){
 }
 $("update-button")?.addEventListener("click",()=>checkForUpdates(true));
 checkForUpdates(false);
+
+
+document.querySelectorAll(".nav-item[data-page]").forEach(btn=>btn.addEventListener("click",()=>{
+ document.querySelectorAll(".nav-item").forEach(x=>x.classList.toggle("active",x===btn));
+ document.querySelectorAll(".page-view").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.page));
+}));
+$("discover-button")?.addEventListener("click",async()=>{
+ const b=$("discover-button"),m=$("discover-message");b.disabled=true;b.textContent="DESCOBRINDO...";
+ m.textContent="Consultando a rede. Aguarde...";
+ $("discovery-rows").innerHTML='<tr><td colspan="3">Varredura em andamento...</td></tr>';
+ try{
+  const f=new FormData();f.append("target",$("network-target").value.trim());
+  const d=await api("/api/network/discover",{method:"POST",body:f});
+  $("network-count").textContent=d.networks.length;$("host-count").textContent=d.count;$("mac-count").textContent=d.mac_count;
+  $("discovered-networks").innerHTML=d.networks.map(n=>'<span class="network-chip">'+esc(n.cidr)+' · '+esc(n.interface)+'</span>').join("")||"Nenhuma faixa detectada.";
+  $("discovery-rows").innerHTML=d.devices.length?d.devices.map(x=>'<tr><td>'+esc(x.ip_address)+'</td><td class="hash">'+esc(x.mac_address||"Não identificado")+'</td><td>'+(x.mac_address?"MAC localizado":"Host ativo")+'</td></tr>').join(""):'<tr><td colspan="3">Nenhum host identificado nesta faixa.</td></tr>';
+  m.textContent="Concluído · "+d.method+" · "+d.count+" host(s), "+d.mac_count+" MAC(s)."+(d.nmap_available?"":" Nmap não encontrado; método alternativo do Windows utilizado.");
+ }catch(e){m.textContent=e.message;$("discovery-rows").innerHTML='<tr><td colspan="3">Falha na descoberta.</td></tr>'}
+ finally{b.disabled=false;b.textContent="INICIAR DESCOBERTA"}
+});
