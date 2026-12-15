@@ -15,3 +15,36 @@ $("device-search").addEventListener("input",async e=>{try{renderDevices(await ap
 $("firmware-form").addEventListener("submit",async e=>{e.preventDefault();const m=$("firmware-message");m.textContent="Importando e calculando hash...";m.className="message";try{const d=await api("/api/firmware",{method:"POST",body:new FormData(e.target)});m.textContent="Importado. SHA-256: "+d.sha256+" · "+d.status;m.className="message success";e.target.reset();await refresh()}catch(err){m.textContent=err.message;m.className="message error"}});
 $("source-form").addEventListener("submit",async e=>{e.preventDefault();const m=$("source-message");try{await api("/api/sources",{method:"POST",body:new FormData(e.target)});m.textContent="Fonte cadastrada.";m.className="message success";e.target.reset();await refresh()}catch(err){m.textContent=err.message;m.className="message error"}});
 refresh().catch(e=>{$("status").textContent="Falha ao iniciar: "+e.message});
+async function checkForUpdates(showMessage=true){
+ const button=$("update-button"), message=$("update-message");
+ if(button){button.disabled=true;button.textContent="Verificando..."}
+ try{
+  const d=await api("/api/updates/check");
+  if(d.update_available){
+   message.textContent="Nova versão "+d.latest_version+" disponível. "+(d.release_notes||"");
+   message.className="update-message update-ready";
+   if(button){button.textContent="Baixar e instalar "+d.latest_version;button.disabled=false;button.onclick=installUpdate}
+  }else{
+   message.textContent=d.published?"Seu programa já está atualizado (versão "+d.current_version+").":"Versão "+d.current_version+" instalada. Nenhuma atualização publicada no momento.";
+   message.className="update-message";
+   if(button){button.textContent="Verificar atualizações";button.disabled=false;button.onclick=()=>checkForUpdates(true)}
+  }
+ }catch(e){
+  if(showMessage)message.textContent="Não foi possível verificar atualizações: "+e.message;
+  if(button){button.textContent="Tentar novamente";button.disabled=false;button.onclick=()=>checkForUpdates(true)}
+ }
+}
+async function installUpdate(){
+ const button=$("update-button"), message=$("update-message");
+ button.disabled=true;button.textContent="Baixando e validando...";
+ try{
+  const d=await api("/api/updates/install",{method:"POST"});
+  message.textContent=d.message;
+  button.textContent="Instalando...";
+ }catch(e){
+  message.textContent="Atualização não instalada: "+e.message;
+  button.textContent="Tentar novamente";button.disabled=false;button.onclick=()=>checkForUpdates(true);
+ }
+}
+$("update-button")?.addEventListener("click",()=>checkForUpdates(true));
+checkForUpdates(false);
