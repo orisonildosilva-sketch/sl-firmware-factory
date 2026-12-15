@@ -1,4 +1,4 @@
-name: Build Windows Installer
+name: Build Windows Installer and Publish Update
 
 on:
   workflow_dispatch:
@@ -9,6 +9,9 @@ on:
       - "installer/**"
       - "requirements.txt"
       - ".github/workflows/build-windows.yml"
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -28,8 +31,88 @@ jobs:
         run: choco install innosetup --yes --no-progress
       - name: Compile installer
         run: iscc installer/SLFirmwareFactory.iss
-      - name: Upload installer
+      - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: SL-Firmware-Factory-Windows-Installer
           path: dist-installer/*.exe
+
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: SL-Firmware-Factory-Windows-Installer
+          path: release
+      - name: Publish release and update manifest
+        uses: actions/github-script@v7
+        env:
+          UPDATES_REPO_TOKEN: ${{ secrets.UPDATES_REPO_TOKEN }}
+          APP_VERSION: "0.4.0"
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const token = process.env.UPDATES_REPO_TOKEN;
+            if (!token) {
+              core.setFailed("Configure UPDATES_REPO_TOKEN nos Secrets do repositório privado antes de publicar.");
+              return;
+            }
+            const fs = require("fs");
+            const crypto = require("crypto");
+            const path = "release/SL_Firmware_Factory_Setup_Windows.exe";
+            if (!fs.existsSync(path)) {
+              core.setFailed("Instalador não encontrado no artefato.");
+              return;
+            }
+            const data = fs.readFileSync(path);
+            const sha256 = crypto.createHash("sha256").update(data).digest("hex");
+            const owner = "orisonildosilva-sketch";
+            const repo = "sl-firmware-factory-updates";
+            const version = process.env.APP_VERSION;
+            const tag = "v" + version;
+            const api = await github.getOctokit(token);
+            let release;
+            try {
+              const existing = await api.rest.repos.getReleaseByTag({owner, repo, tag});
+              release = existing.data;
+              await api.rest.repos.deleteReleaseAsset({owner, repo, asset_id: release.assets.find(a => a.name === "SL_Firmware_Factory_Setup_Windows.exe")?.id}).catch(()=>{});
+            } catch (e) {
+              if (e.status !== 404) throw e;
+              const created = await api.rest.repos.createRelease({
+                owner, repo, tag_name: tag, name: "SL Firmware Factory " + version,
+                body: "Atualização oficial do SL Firmware Factory para Windows."
+              });
+              release = created.data;
+            }
+            const assetName = "SL_Firmware_Factory_Setup_Windows.exe";
+            const uploadUrl = release.upload_url.replace("{?name,label}", "") + "?name=" + assetName;
+            await api.request({
+              method: "POST", url: uploadUrl,
+              headers: { "content-type": "application/octet-stream", "content-length": data.length },
+              data
+            });
+            const manifest = {
+              application: "SL Firmware Factory",
+              version,
+              channel: "stable",
+              published: true,
+              package_url: "https://github.com/" + owner + "/" + repo + "/releases/download/" + tag + "/" + assetName,
+              sha256,
+              release_notes: "Atualização " + version + " do SL Firmware Factory."
+            };
+            const manifestPath = "latest.json";
+            let sha;
+            try {
+              const current = await api.rest.repos.getContent({owner, repo, path: manifestPath});
+              sha = current.data.sha;
+            } catch (e) { if (e.status !== 404) throw e; }
+            await api.rest.repos.createOrUpdateFileContents({
+              owner, repo, path: manifestPath,
+              message: "Publish SL Firmware Factory " + version,
+              content: Buffer.from(JSON.stringify(manifest, null, 2) + "\n").toString("base64"),
+              ...(sha ? {sha} : {})
+            });
+            core.info("Release publicada e latest.json atualizado. SHA-256: " + sha256);
