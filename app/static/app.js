@@ -68,3 +68,22 @@ $("discover-button")?.addEventListener("click",async()=>{
  }catch(e){m.textContent=e.message;$("discovery-rows").innerHTML='<tr><td colspan="3">Falha na descoberta.</td></tr>'}
  finally{b.disabled=false;b.textContent="INICIAR DESCOBERTA"}
 });
+
+
+async function runConnector(formId,endpoint,messageId){
+ const form=$(formId),message=$(messageId),button=form.querySelector("button");
+ form.addEventListener("submit",async e=>{
+  e.preventDefault();button.disabled=true;message.textContent="Consultando...";
+  try{
+   const d=await api(endpoint,{method:"POST",body:new FormData(form)});
+   message.textContent="Concluído: "+d.count+" registro(s). "+(d.note||"");
+   const rows=d.devices||[];
+   $("connector-results").innerHTML='<h3>'+esc(d.connector||"Resultado")+'</h3><table><thead><tr><th>IP</th><th>MAC</th><th>Hostname / Modelo</th><th>VLAN / Porta</th><th>Origem</th></tr></thead><tbody>'+
+    (rows.length?rows.map(x=>'<tr><td>'+esc(x.ip_address||"—")+'</td><td class="hash">'+esc(x.mac_address||"—")+'</td><td>'+esc(x.hostname||x.model||"—")+'</td><td>'+esc([x.vlan,x.port].filter(Boolean).join(" / ")||"—")+'</td><td>'+esc(x.source||d.connector)+'</td></tr>').join(""):'<tr><td colspan="5">A consulta respondeu, mas não retornou dispositivos nesta tabela.</td></tr>')+'</tbody></table>';
+  }catch(err){message.textContent=err.message}
+  finally{button.disabled=false}
+ });
+}
+runConnector("mikrotik-form","/api/network/mikrotik","mikrotik-message");
+runConnector("snmp-form","/api/network/snmp","snmp-message");
+runConnector("zabbix-form","/api/network/zabbix","zabbix-message");
