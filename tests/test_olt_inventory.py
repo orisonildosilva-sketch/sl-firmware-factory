@@ -1,5 +1,6 @@
 import unittest
-from app.olt_inventory import _parse, SUPPORTED
+from app.olt_inventory import _parse, _build_topology, SUPPORTED
+
 
 class OltInventoryTests(unittest.TestCase):
     def test_supported_models(self):
@@ -16,6 +17,26 @@ class OltInventoryTests(unittest.TestCase):
     def test_parse_integer(self):
         rows = _parse([".1.3.6.1.2.1.2.2.1.8.1 = INTEGER: 1"])
         self.assertEqual(rows[0]["value"], "1")
+
+    def test_builds_parent_child_component_tree(self):
+        data = {
+            "entityName": [
+                {"oid": ".1.3.6.1.2.1.47.1.1.1.1.7.1", "value": "Chassis"},
+                {"oid": ".1.3.6.1.2.1.47.1.1.1.1.7.2", "value": "Slot 1"},
+            ],
+            "entityContainedIn": [
+                {"oid": ".1.3.6.1.2.1.47.1.1.1.1.4.1", "value": "0"},
+                {"oid": ".1.3.6.1.2.1.47.1.1.1.1.4.2", "value": "1"},
+            ],
+            "ifName": [{"oid": ".1.3.6.1.2.1.31.1.1.1.1.7", "value": "gpon-olt_1/1/1"}],
+            "ifOperStatus": [{"oid": ".1.3.6.1.2.1.2.2.1.8.7", "value": "1"}],
+        }
+        topology = _build_topology(data)
+        self.assertEqual(topology["components"][1]["parent_index"], 1)
+        self.assertEqual(topology["components"][0]["children"], [2])
+        self.assertEqual(topology["interfaces"][0]["name"], "gpon-olt_1/1/1")
+        self.assertEqual(topology["interfaces"][0]["oper_status"], "1")
+
 
 if __name__ == "__main__":
     unittest.main()
