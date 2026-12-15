@@ -36,7 +36,8 @@ OIDS = {
     "entityName": "1.3.6.1.2.1.47.1.1.1.1.7",
     "entityHardwareRev": "1.3.6.1.2.1.47.1.1.1.1.8",
     "entityFirmwareRev": "1.3.6.1.2.1.47.1.1.1.1.9",
-    "entityModel": "1.3.6.1.2.1.47.1.1.1.1.型号",
+    "entityModel": "1.3.6.1.2.1.47.1.1.1.1.10",
+    "entityModel": "1.3.6.1.2.1.47.1.1.1.1.10",
     "entitySerial": "1.3.6.1.2.1.47.1.1.1.1.11",
 }
 
@@ -84,6 +85,7 @@ def _build_topology(collected):
         "class": "entityClass",
         "hardware_revision": "entityHardwareRev",
         "firmware_revision": "entityFirmwareRev",
+        "model": "entityModel",
         "serial_number": "entitySerial",
     }
     entities = {}
