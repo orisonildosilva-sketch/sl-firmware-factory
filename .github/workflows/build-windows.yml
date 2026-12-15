@@ -50,16 +50,12 @@ jobs:
       - name: Publish release and update manifest
         uses: actions/github-script@v7
         env:
-          UPDATES_REPO_TOKEN: ${{ secrets.UPDATES_REPO_TOKEN }}
           APP_VERSION: "0.4.0"
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          # Use the PAT that has write access to sl-firmware-factory-updates.
+          # GITHUB_TOKEN from this source repository cannot publish to the other repository.
+          github-token: ${{ secrets.UPDATES_REPO_TOKEN }}
           script: |
-            const token = process.env.UPDATES_REPO_TOKEN;
-            if (!token) {
-              core.setFailed("Configure UPDATES_REPO_TOKEN nos Secrets do repositório sl-firmware-factory.");
-              return;
-            }
             const fs = require("fs");
             const crypto = require("crypto");
             const path = "release/SL_Firmware_Factory_Setup_Windows.exe";
@@ -73,26 +69,24 @@ jobs:
             const repo = "sl-firmware-factory-updates";
             const version = process.env.APP_VERSION;
             const tag = "v" + version;
-            const headers = { authorization: "Bearer " + token, "X-GitHub-Api-Version": "2022-11-28" };
 
-            // Reuse the Octokit instance provided by actions/github-script and override auth per request.
             let release;
             try {
               const existing = await github.request("GET /repos/{owner}/{repo}/releases/tags/{tag}", {
-                owner, repo, tag, headers
+                owner, repo, tag
               });
               release = existing.data;
               const oldAsset = release.assets.find(a => a.name === "SL_Firmware_Factory_Setup_Windows.exe");
               if (oldAsset) {
                 await github.request("DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}", {
-                  owner, repo, asset_id: oldAsset.id, headers
+                  owner, repo, asset_id: oldAsset.id
                 });
               }
             } catch (e) {
               if (e.status !== 404) throw e;
               const created = await github.request("POST /repos/{owner}/{repo}/releases", {
                 owner, repo, tag_name: tag, name: "SL Firmware Factory " + version,
-                body: "Atualização oficial do SL Firmware Factory para Windows.", headers
+                body: "Atualização oficial do SL Firmware Factory para Windows."
               });
               release = created.data;
             }
@@ -101,7 +95,7 @@ jobs:
             await github.request({
               method: "POST",
               url: "https://uploads.github.com/repos/" + owner + "/" + repo + "/releases/" + release.id + "/assets?name=" + encodeURIComponent(assetName),
-              headers: {...headers, "content-type": "application/octet-stream", "content-length": String(data.length)},
+              headers: {"content-type": "application/octet-stream", "content-length": String(data.length)},
               data
             });
 
@@ -117,7 +111,7 @@ jobs:
             let sha;
             try {
               const current = await github.request("GET /repos/{owner}/{repo}/contents/{path}", {
-                owner, repo, path: "latest.json", headers
+                owner, repo, path: "latest.json"
               });
               sha = current.data.sha;
             } catch (e) { if (e.status !== 404) throw e; }
@@ -125,7 +119,6 @@ jobs:
               owner, repo, path: "latest.json",
               message: "Publish SL Firmware Factory " + version,
               content: Buffer.from(JSON.stringify(manifest, null, 2) + "\n").toString("base64"),
-              ...(sha ? {sha} : {}),
-              headers
+              ...(sha ? {sha} : {})
             });
             core.info("Release publicada e latest.json atualizado. SHA-256: " + sha256);
