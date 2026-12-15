@@ -1,5 +1,8 @@
 import unittest
-from app.olt_inventory import _parse, _build_topology, SUPPORTED
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+from app.olt_inventory import _parse, _build_topology, _persist_inventory, ENTERPRISE_HINTS, SUPPORTED
 
 
 class OltInventoryTests(unittest.TestCase):
@@ -9,6 +12,17 @@ class OltInventoryTests(unittest.TestCase):
             "huawei_ma5600", "huawei_ma5800"
         })
 
+    def test_zte_enterprise_hint(self):
+        self.assertEqual(ENTERPRISE_HINTS["1.3.6.1.4.1.3902"], "ZTE")
+
+    def test_persists_olt_and_poll_history(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with patch("app.olt_inventory.DATA_DIR", root), patch("app.olt_inventory.DB_PATH", root / "test.db"):
+                asset_id = _persist_inventory("192.168.1.10", "ZTE", "C320",
+                    {"name": "OLT-POP-01", "description": "ZTE OLT", "object_id": "1.3.6.1.4.1.3902.1"},
+                    {"interfaces": [{"index": 1, "name": "gpon-olt_1/1/1"}], "components": []})
+                self.assertGreater(asset_id, 0)
     def test_parse_snmp_string(self):
         rows = _parse(['.1.3.6.1.2.1.1.5.0 = STRING: "OLT-POP-01"'])
         self.assertEqual(rows[0]["oid"], ".1.3.6.1.2.1.1.5.0")
