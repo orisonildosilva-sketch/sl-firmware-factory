@@ -8,6 +8,10 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import json
+import tempfile
+import urllib.request
+import urllib.parse
 import uuid
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -18,6 +22,9 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 APP_NAME = "SL Firmware Factory"
+APP_VERSION = "0.4.0"
+UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/orisonildosilva-sketch/sl-firmware-factory-updates/main/latest.json"
+UPDATE_RELEASE_PREFIX = "https://github.com/orisonildosilva-sketch/sl-firmware-factory-updates/releases/download/"
 DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SemLimite" / "SLFirmwareFactory"
 UPLOAD_DIR = DATA_DIR / "firmware"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -78,8 +85,80 @@ def status():
         sources = conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
         devices = conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
         manufacturers = [r["name"] for r in conn.execute("SELECT name FROM manufacturers ORDER BY name")]
-    return {"application": APP_NAME, "status": "development", "firmware_records": count,
+    return {"application": APP_NAME, "status": "development", "version": APP_VERSION, "firmware_records": count,
             "source_records": sources, "device_records": devices, "manufacturers": manufacturers}
+
+
+def read_update_manifest():
+    request = urllib.request.Request(UPDATE_MANIFEST_URL, headers={"User-Agent": "SL-Firmware-Factory-Updater/1"})
+    try:
+        with urllib.request.urlopen(request, timeout=12) as response:
+            raw = response.read(128 * 1024)
+        manifest = json.loads(raw.decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(502, f"Não foi possível consultar o servidor de atualizações: {exc}")
+    if manifest.get("application") != APP_NAME:
+        raise HTTPException(502, "Manifesto de atualização inválido.")
+    return manifest
+
+@app.get("/api/updates/check")
+def check_updates():
+    manifest = read_update_manifest()
+    latest = str(manifest.get("version", ""))
+    if not re.fullmatch(r"\\d+\\.\\d+\\.\\d+", latest):
+        raise HTTPException(502, "Versão publicada inválida.")
+    current_parts = tuple(int(x) for x in APP_VERSION.split("."))
+    latest_parts = tuple(int(x) for x in latest.split("."))
+    available = latest_parts > current_parts and manifest.get("published") is True
+    return {"current_version": APP_VERSION, "latest_version": latest,
+            "update_available": available, "published": manifest.get("published") is True,
+            "release_notes": str(manifest.get("release_notes", "")),
+            "package_url": manifest.get("package_url") if available else None,
+            "sha256": manifest.get("sha256") if available else None}
+
+@app.post("/api/updates/install")
+def install_update():
+    if os.name != "nt":
+        raise HTTPException(501, "A instalação automática está disponível somente no Windows.")
+    manifest = read_update_manifest()
+    latest = str(manifest.get("version", ""))
+    if not re.fullmatch(r"\\d+\\.\\d+\\.\\d+", latest) or tuple(map(int, latest.split("."))) <= tuple(map(int, APP_VERSION.split("."))):
+        raise HTTPException(400, "Não há uma versão mais recente para instalar.")
+    if manifest.get("published") is not True:
+        raise HTTPException(409, "A atualização ainda não foi publicada.")
+    url = manifest.get("package_url")
+    digest_expected = str(manifest.get("sha256", "")).lower()
+    if not isinstance(url, str) or not url.startswith(UPDATE_RELEASE_PREFIX) or not re.fullmatch(r"[a-f0-9]{64}", digest_expected):
+        raise HTTPException(502, "Pacote ou hash de atualização inválido.")
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or parsed.netloc != "github.com":
+        raise HTTPException(502, "Origem do pacote não autorizada.")
+    installer_path = Path(tempfile.gettempdir()) / f"SL_Firmware_Factory_Update_{latest}.exe"
+    digest = hashlib.sha256()
+    total = 0
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "SL-Firmware-Factory-Updater/1"})
+        with urllib.request.urlopen(request, timeout=60) as response, installer_path.open("wb") as target:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > 300 * 1024 * 1024:
+                    raise ValueError("O instalador excede o limite de 300 MB.")
+                digest.update(chunk)
+                target.write(chunk)
+        if digest.hexdigest() != digest_expected:
+            installer_path.unlink(missing_ok=True)
+            raise HTTPException(400, "A validação SHA-256 falhou. A instalação foi cancelada.")
+        subprocess.Popen([str(installer_path), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"])
+        threading.Timer(1.5, lambda: os._exit(0)).start()
+        return {"message": "Atualização validada. O instalador será iniciado e o programa será fechado."}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        installer_path.unlink(missing_ok=True)
+        raise HTTPException(502, f"Falha ao baixar ou iniciar a atualização: {exc}")
 
 @app.get("/api/firmware")
 def list_firmware():
