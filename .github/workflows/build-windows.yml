@@ -2,10 +2,13 @@ name: Build Windows Installer and Publish Update
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [main]
+  push:
+    branches: [main, 'dev/**']
     paths:
       - "app/**"
+      - "tests/**"
       - "installer/**"
       - "requirements.txt"
       - ".github/workflows/build-windows.yml"
