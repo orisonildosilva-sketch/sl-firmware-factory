@@ -38,7 +38,7 @@ jobs:
           path: dist-installer/*.exe
 
   publish:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -52,8 +52,7 @@ jobs:
         env:
           APP_VERSION: "0.5.0"
         with:
-          # Use the PAT that has write access to sl-firmware-factory-updates.
-          # GITHUB_TOKEN from this source repository cannot publish to the other repository.
+          # Requires UPDATES_REPO_TOKEN with write access to sl-firmware-factory-updates.
           github-token: ${{ secrets.UPDATES_REPO_TOKEN }}
           script: |
             const fs = require("fs");
