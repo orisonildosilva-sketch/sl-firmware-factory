@@ -57,7 +57,7 @@ jobs:
           script: |
             const token = process.env.UPDATES_REPO_TOKEN;
             if (!token) {
-              core.setFailed("Configure UPDATES_REPO_TOKEN nos Secrets do repositório privado antes de publicar.");
+              core.setFailed("Configure UPDATES_REPO_TOKEN nos Secrets do repositório sl-firmware-factory.");
               return;
             }
             const fs = require("fs");
@@ -73,27 +73,38 @@ jobs:
             const repo = "sl-firmware-factory-updates";
             const version = process.env.APP_VERSION;
             const tag = "v" + version;
-            const { getOctokit } = require("@actions/github");
-            const api = getOctokit(token);
+
+            // actions/github-script already provides an authenticated Octokit client as "github".
+            const api = github;
+            const authApi = (await import("@octokit/auth-token")).createTokenAuth(token);
+            const auth = await authApi();
+            const updatesApi = (await import("@octokit/core")).Octokit;
+            const apiWithToken = new updatesApi({auth: token});
+
             let release;
             try {
-              const existing = await api.rest.repos.getReleaseByTag({owner, repo, tag});
+              const existing = await apiWithToken.request("GET /repos/{owner}/{repo}/releases/tags/{tag}", {owner, repo, tag});
               release = existing.data;
               const oldAsset = release.assets.find(a => a.name === "SL_Firmware_Factory_Setup_Windows.exe");
-              if (oldAsset) await api.rest.repos.deleteReleaseAsset({owner, repo, asset_id: oldAsset.id});
+              if (oldAsset) {
+                await apiWithToken.request("DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}", {owner, repo, asset_id: oldAsset.id});
+              }
             } catch (e) {
               if (e.status !== 404) throw e;
-              const created = await api.rest.repos.createRelease({
+              const created = await apiWithToken.request("POST /repos/{owner}/{repo}/releases", {
                 owner, repo, tag_name: tag, name: "SL Firmware Factory " + version,
                 body: "Atualização oficial do SL Firmware Factory para Windows."
               });
               release = created.data;
             }
+
             const assetName = "SL_Firmware_Factory_Setup_Windows.exe";
-            await api.rest.repos.uploadReleaseAsset({
-              owner, repo, release_id: release.id, name: assetName, data,
-              headers: { "content-type": "application/octet-stream", "content-length": data.length }
+            await apiWithToken.request("POST /repos/{owner}/{repo}/releases/{release_id}/assets{?name}", {
+              owner, repo, release_id: release.id, name: assetName,
+              data,
+              headers: {"content-type": "application/octet-stream"}
             });
+
             const manifest = {
               application: "SL Firmware Factory",
               version,
@@ -103,14 +114,13 @@ jobs:
               sha256,
               release_notes: "Atualização " + version + " do SL Firmware Factory."
             };
-            const manifestPath = "latest.json";
             let sha;
             try {
-              const current = await api.rest.repos.getContent({owner, repo, path: manifestPath});
+              const current = await apiWithToken.request("GET /repos/{owner}/{repo}/contents/{path}", {owner, repo, path: "latest.json"});
               sha = current.data.sha;
             } catch (e) { if (e.status !== 404) throw e; }
-            await api.rest.repos.createOrUpdateFileContents({
-              owner, repo, path: manifestPath,
+            await apiWithToken.request("PUT /repos/{owner}/{repo}/contents/{path}", {
+              owner, repo, path: "latest.json",
               message: "Publish SL Firmware Factory " + version,
               content: Buffer.from(JSON.stringify(manifest, null, 2) + "\n").toString("base64"),
               ...(sha ? {sha} : {})
