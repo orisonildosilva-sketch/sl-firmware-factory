@@ -78,6 +78,14 @@ def ensure_schema():
                     conn.execute(f"ALTER TABLE onu_assets ADD COLUMN {name} {declaration}")
 
 
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def record_event(conn, task_id, event, details=""):
     conn.execute("INSERT INTO firmware_task_events(task_id,event,details) VALUES(?,?,?)",
                  (task_id, event, details))
@@ -212,7 +220,7 @@ def create_task(
             raise HTTPException(404, "Firmware não encontrado.")
         if not Path(firmware["file_path"]).is_file():
             raise HTTPException(409, "Arquivo de firmware não está disponível.")
-        actual = hashlib.sha256(Path(firmware["file_path"]).read_bytes()).hexdigest()
+        actual = sha256_file(firmware["file_path"])
         if actual != firmware["sha256"]:
             raise HTTPException(409, "SHA-256 do arquivo diverge do cadastro.")
         if ftp_profile_id and not conn.execute("SELECT 1 FROM ftp_profiles WHERE id=?", (ftp_profile_id,)).fetchone():
