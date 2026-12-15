@@ -1,7 +1,7 @@
 """Read-only SNMP inventory for supported OLT families.
 
-This first adapter deliberately uses standard MIBs only. Vendor-specific PON/ONU
-fields are added only after validating the exact OLT firmware and MIB revision.
+Standard ENTITY-MIB and IF-MIB data is normalized into a generic physical
+hierarchy. Vendor-specific PON/ONU fields require validated vendor MIBs.
 """
 import ipaddress
 import re
@@ -27,39 +27,96 @@ OIDS = {
     "sysName": "1.3.6.1.2.1.1.5.0",
     "ifName": "1.3.6.1.2.1.31.1.1.1.1",
     "ifDescr": "1.3.6.1.2.1.2.2.1.2",
+    "ifType": "1.3.6.1.2.1.2.2.1.3",
     "ifAlias": "1.3.6.1.2.1.31.1.1.1.18",
     "ifOperStatus": "1.3.6.1.2.1.2.2.1.8",
     "entityDescr": "1.3.6.1.2.1.47.1.1.1.1.2",
+    "entityContainedIn": "1.3.6.1.2.1.47.1.1.1.1.4",
+    "entityClass": "1.3.6.1.2.1.47.1.1.1.1.5",
     "entityName": "1.3.6.1.2.1.47.1.1.1.1.7",
     "entityHardwareRev": "1.3.6.1.2.1.47.1.1.1.1.8",
     "entityFirmwareRev": "1.3.6.1.2.1.47.1.1.1.1.9",
+    "entityModel": "1.3.6.1.2.1.47.1.1.1.1.型号",
     "entitySerial": "1.3.6.1.2.1.47.1.1.1.1.11",
 }
 
+
 def _walk(exe, host, community, oid):
-    if " " in oid:
-        return []
     try:
         proc = subprocess.run(
             [exe, "-v", "2c", "-c", community, "-On", "-t", "2", "-r", "1", host, oid],
             capture_output=True, text=True, timeout=18, encoding="utf-8", errors="replace"
         )
-    except subprocess.TimeoutExpired:
-        return []
-    except OSError:
+    except (subprocess.TimeoutExpired, OSError):
         return []
     if proc.returncode not in (0, 1):
         return []
     return [line.strip() for line in proc.stdout.splitlines() if " = " in line]
 
+
 def _parse(lines):
     rows = []
     for line in lines:
+        if " = " not in line:
+            continue
         left, value = line.split(" = ", 1)
-        oid = left.strip()
-        value = re.sub(r"^(STRING|INTEGER|Timeticks|OID|Hex-STRING):\s*", "", value).strip().strip('"')
-        rows.append({"oid": oid, "value": value})
+        value = re.sub(r"^(?:STRING|INTEGER|Timeticks|OID|Hex-STRING|Gauge32|Counter32):\\s*", "", value).strip().strip('"')
+        rows.append({"oid": left.strip(), "value": value})
     return rows
+
+
+def _indexed_values(rows):
+    """Convert numeric OID suffixes into stable table index/value pairs."""
+    indexed = {}
+    for row in rows:
+        match = re.search(r"\\.(\\d+)$", row.get("oid", ""))
+        if match:
+            indexed[int(match.group(1))] = row.get("value", "")
+    return indexed
+
+
+def _build_topology(collected):
+    """Build a generic ENTITY-MIB parent/child tree and IF-MIB interface list."""
+    entity_fields = {
+        "description": "entityDescr",
+        "name": "entityName",
+        "contained_in": "entityContainedIn",
+        "class": "entityClass",
+        "hardware_revision": "entityHardwareRev",
+        "firmware_revision": "entityFirmwareRev",
+        "serial_number": "entitySerial",
+    }
+    entities = {}
+    for field, key in entity_fields.items():
+        for index, value in _indexed_values(collected.get(key, [])).items():
+            entities.setdefault(index, {"index": index})[field] = value
+    for item in entities.values():
+        try:
+            parent = int(item.get("contained_in", "0"))
+        except (TypeError, ValueError):
+            parent = 0
+        item["parent_index"] = parent or None
+        item["children"] = []
+    for item in entities.values():
+        parent = item["parent_index"]
+        if parent in entities:
+            entities[parent]["children"].append(item["index"])
+    interfaces = {}
+    interface_fields = {
+        "name": "ifName",
+        "description": "ifDescr",
+        "alias": "ifAlias",
+        "type": "ifType",
+        "oper_status": "ifOperStatus",
+    }
+    for field, key in interface_fields.items():
+        for index, value in _indexed_values(collected.get(key, [])).items():
+            interfaces.setdefault(index, {"index": index})[field] = value
+    return {
+        "components": sorted(entities.values(), key=lambda x: x["index"]),
+        "interfaces": sorted(interfaces.values(), key=lambda x: x["index"]),
+    }
+
 
 @router.post("/inventory")
 def olt_inventory(
@@ -85,18 +142,13 @@ def olt_inventory(
     if not exe:
         raise HTTPException(501, "Net-SNMP não encontrado. Instale o snmpwalk no Windows e adicione a pasta bin ao PATH.")
     vendor, family = SUPPORTED[model]
-    collected = {}
-    for key, oid in OIDS.items():
-        if " " in oid:
-            continue
-        collected[key] = _parse(_walk(exe, target, community, oid))
+    collected = {key: _parse(_walk(exe, target, community, oid)) for key, oid in OIDS.items()}
     sys_descr = collected.get("sysDescr", [])
     sys_name = collected.get("sysName", [])
     sys_obj = collected.get("sysObjectID", [])
     if not sys_descr and not sys_name:
         raise HTTPException(502, "A OLT não respondeu ao SNMP. Confira IP, rota, UDP/161, comunidade e ACL de gerenciamento.")
-    interfaces = collected.get("ifName") or collected.get("ifDescr", [])
-    entities = collected.get("entityDescr", [])
+    topology = _build_topology(collected)
     return {
         "connector": "SNMPv2c · leitura",
         "host": target,
@@ -108,12 +160,18 @@ def olt_inventory(
             "object_id": sys_obj[0]["value"] if sys_obj else "",
             "uptime": collected.get("sysUpTime", [{}])[0].get("value", ""),
         },
-        "counts": {"interfaces": len(interfaces), "physical_entities": len(entities)},
-        "interfaces": interfaces,
-        "physical_entities": entities,
+        "counts": {
+            "interfaces": len(topology["interfaces"]),
+            "physical_entities": len(topology["components"]),
+            "physical_components_with_parent": sum(1 for x in topology["components"] if x["parent_index"]),
+        },
+        "topology": topology,
+        "interfaces": topology["interfaces"],
+        "physical_entities": topology["components"],
         "raw": collected,
         "limitations": [
-            "Esta primeira leitura usa MIBs padrão; placas, PON, ONUs, serial e potência óptica dependem dos MIBs específicos e da versão de firmware da OLT.",
+            "A hierarquia usa ENTITY-MIB e IF-MIB padrão; o fabricante pode não expor todos os slots, placas ou portas.",
+            "Portas PON, ONUs, serial específico e potência óptica dependem dos MIBs específicos e da versão de firmware.",
             "Nenhuma configuração ou firmware foi alterado.",
             "A comunidade SNMP não é armazenada pelo aplicativo."
         ],
