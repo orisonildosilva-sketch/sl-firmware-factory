@@ -22,6 +22,7 @@ import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from olt_inventory import router as olt_inventory_router
 
 APP_NAME = "SL Firmware Factory"
 APP_VERSION = "0.5.0"
@@ -43,6 +44,7 @@ def resource_path(relative: str) -> Path:
 STATIC_DIR = resource_path("app/static")
 app = FastAPI(title=APP_NAME)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app.include_router(olt_inventory_router)
 MANUFACTURERS = ["Huawei", "FiberHome", "ZTE", "VSOL", "Intelbras", "TP-Link"]
 
 def db():
