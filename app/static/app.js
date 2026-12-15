@@ -105,3 +105,28 @@ oltForm?.addEventListener("submit",async e=>{
  }catch(err){message.textContent=err.message;panel.innerHTML="<h2>Resultado do inventário</h2><p class='message error'>"+esc(err.message)+"</p>"}
  finally{button.disabled=false;button.textContent="Ler inventário da OLT"}
 });
+
+
+// Persistent OLT / ONU asset registry
+async function loadAssetRegistry(){
+ const [olts,onus,audit]=await Promise.all([api("/api/assets/olts"),api("/api/assets/onus"),api("/api/assets/audit?limit=50")]);
+ const select=$("asset-onu-olt");
+ const selected=select.value;
+ select.innerHTML='<option value="">Selecione a OLT</option>'+olts.map(o=>'<option value="'+o.id+'">'+esc(o.name)+' · '+esc(o.management_ip)+'</option>').join("");
+ if(olts.some(o=>String(o.id)===selected))select.value=selected;
+ $("asset-olt-rows").innerHTML=olts.length?olts.map(o=>'<tr><td>'+esc(o.name)+'</td><td>'+esc(o.vendor)+' / '+esc(o.model)+'</td><td class="hash">'+esc(o.management_ip)+'</td><td>'+esc(o.pop||"—")+'</td><td>'+esc(o.firmware_version||"—")+'</td><td>'+esc(o.onu_count)+'</td></tr>').join(""):'<tr><td colspan="6">Nenhuma OLT cadastrada.</td></tr>';
+ $("asset-onu-rows").innerHTML=onus.length?onus.map(n=>'<tr><td class="hash">'+esc(n.serial_number)+'</td><td>'+esc(n.olt_name)+'</td><td>'+esc(n.model||"—")+'</td><td>'+esc(n.pon_port||"—")+'</td><td class="hash">'+esc(n.mac_address||"—")+'</td><td>'+esc(n.status)+'</td><td>'+esc(n.rx_power_dbm||"—")+'</td><td>'+esc(n.customer_ref||"—")+'</td></tr>').join(""):'<tr><td colspan="8">Nenhuma ONU cadastrada.</td></tr>';
+ $("asset-audit-rows").innerHTML=audit.length?audit.map(a=>'<tr><td>'+esc(a.created_at)+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.asset_type)+'</td><td>'+esc(a.summary)+'</td></tr>').join(""):'<tr><td colspan="4">Sem registros.</td></tr>';
+}
+$("asset-olt-form")?.addEventListener("submit",async e=>{
+ e.preventDefault();const msg=$("asset-olt-message"),button=e.target.querySelector("button");button.disabled=true;msg.textContent="Salvando OLT...";
+ try{const d=await api("/api/assets/olts",{method:"POST",body:new FormData(e.target)});msg.textContent=d.message;msg.className="message success";e.target.reset();await loadAssetRegistry()}
+ catch(err){msg.textContent=err.message;msg.className="message error"}finally{button.disabled=false}
+});
+$("asset-onu-form")?.addEventListener("submit",async e=>{
+ e.preventDefault();const msg=$("asset-onu-message"),button=e.target.querySelector("button");button.disabled=true;msg.textContent="Salvando ONU/ONT...";
+ try{const d=await api("/api/assets/onus",{method:"POST",body:new FormData(e.target)});msg.textContent=d.message;msg.className="message success";e.target.reset();await loadAssetRegistry()}
+ catch(err){msg.textContent=err.message;msg.className="message error"}finally{button.disabled=false}
+});
+$("asset-refresh")?.addEventListener("click",()=>loadAssetRegistry().catch(e=>alert(e.message)));
+loadAssetRegistry().catch(e=>console.warn("Inventário de ativos:",e.message));
