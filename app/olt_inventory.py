@@ -57,7 +57,7 @@ def _parse(lines):
     for line in lines:
         left, value = line.split(" = ", 1)
         oid = left.strip()
-        value = re.sub(r"^(STRING|INTEGER|Timeticks|OID|Hex-STRING):\\s*", "", value).strip().strip('"')
+        value = re.sub(r"^(STRING|INTEGER|Timeticks|OID|Hex-STRING):\s*", "", value).strip().strip('"')
         rows.append({"oid": oid, "value": value})
     return rows
 
