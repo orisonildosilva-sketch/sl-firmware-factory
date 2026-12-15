@@ -87,3 +87,21 @@ async function runConnector(formId,endpoint,messageId){
 runConnector("mikrotik-form","/api/network/mikrotik","mikrotik-message");
 runConnector("snmp-form","/api/network/snmp","snmp-message");
 runConnector("zabbix-form","/api/network/zabbix","zabbix-message");
+
+
+const oltForm=$("olt-form");
+oltForm?.addEventListener("submit",async e=>{
+ e.preventDefault();
+ const button=oltForm.querySelector("button"),message=$("olt-message"),panel=$("olt-results");
+ button.disabled=true;button.textContent="CONSULTANDO OLT...";
+ message.textContent="Consulta SNMP somente leitura em andamento.";
+ panel.innerHTML="<h2>Resultado do inventário</h2><p class='muted'>Consultando...</p>";
+ try{
+  const d=await api("/api/olts/inventory",{method:"POST",body:new FormData(oltForm)});
+  const ident=d.identity||{};
+  const escRows=rows=>rows?.length?rows.map(x=>"<tr><td class='hash'>"+esc(x.oid)+"</td><td>"+esc(x.value)+"</td></tr>").join(""):"<tr><td colspan='2'>Não informado pela OLT.</td></tr>";
+  panel.innerHTML="<h2>"+esc(d.vendor)+" "+esc(d.model_selected)+" · "+esc(d.host)+"</h2><div class='olt-summary'><div><b>"+esc(ident.name||"—")+"</b><span>Nome do equipamento</span></div><div><b>"+esc(d.counts.interfaces)+"</b><span>Interfaces</span></div><div><b>"+esc(d.counts.physical_entities)+"</b><span>Componentes físicos</span></div></div><p>"+esc(ident.description||"Descrição não retornada")+"</p><p class='muted'>Object ID: "+esc(ident.object_id||"—")+" · Uptime: "+esc(ident.uptime||"—")+"</p><h3>Interfaces</h3><div class='table-wrap'><table><thead><tr><th>OID</th><th>Valor</th></tr></thead><tbody>"+escRows(d.interfaces)+"</tbody></table></div><h3>Componentes físicos</h3><div class='table-wrap'><table><thead><tr><th>OID</th><th>Descrição</th></tr></thead><tbody>"+escRows(d.physical_entities)+"</tbody></table></div><h3>Limitações desta leitura</h3><ul>"+d.limitations.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>";
+  message.textContent="Leitura concluída. Nenhuma configuração foi alterada.";
+ }catch(err){message.textContent=err.message;panel.innerHTML="<h2>Resultado do inventário</h2><p class='message error'>"+esc(err.message)+"</p>"}
+ finally{button.disabled=false;button.textContent="Ler inventário da OLT"}
+});
