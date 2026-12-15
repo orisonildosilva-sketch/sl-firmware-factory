@@ -211,6 +211,7 @@ def create_task(
     ensure_schema()
     if target_scope not in {"onu", "pon"}:
         raise HTTPException(400, "Escopo deve ser ONU individual ou porta PON.")
+    ftp_profile_id = ftp_profile_id or None
     ids = [x.strip() for x in target_ids.split(",") if x.strip()]
     if not ids or len(ids) > 500 or any(not x.isdigit() for x in ids):
         raise HTTPException(400, "Informe IDs válidos (máximo 500).")
