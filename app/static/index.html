@@ -2,7 +2,7 @@
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SL Firmware Factory</title><link rel="stylesheet" href="/static/style.css"></head>
 <body><header><div class="brand">SL <span>Firmware Factory</span></div><div class="header-actions"><small>SEM LIMITE TELECOM · DEV 0.4.1</small><button id="update-button" type="button" class="update-button">Verificar atualizações</button></div></header>
-<div class="app-shell"><aside class="sidebar"><div class="side-title">SEM LIMITE <span>TOOLS</span></div><button class="nav-item active" data-page="home-page">▦ <span>Visão geral</span></button><button class="nav-item" data-page="scanner-page">⌕ <span>SL Network Scanner</span><i class="nav-live">DEV</i></button><div class="side-caption">FIRMWARE</div><button class="nav-item" data-page="firmware-page">▤ <span>Repositório</span></button><button class="nav-item" data-page="sources-page">↗ <span>Fontes oficiais</span></button><div class="side-foot">SL FIRMWARE FACTORY<br>LOCAL · DEV 0.4.1</div></aside><main>
+<div class="app-shell"><aside class="sidebar"><div class="side-title">SEM LIMITE <span>TOOLS</span></div><button class="nav-item active" data-page="home-page">▦ <span>Visão geral</span></button><button class="nav-item" data-page="scanner-page">⌕ <span>SL Network Scanner</span><i class="nav-live">DEV</i></button><button class="nav-item" data-page="olt-page">▤ <span>Inventário OLT</span><i class="nav-live">DEV</i></button><button class="nav-item" data-page="assets-page">▣ <span>Cadastro OLT / ONU</span><i class="nav-live">DEV</i></button><div class="side-caption">FIRMWARE</div><button class="nav-item" data-page="firmware-page">▤ <span>Repositório</span></button><button class="nav-item" data-page="sources-page">↗ <span>Fontes oficiais</span></button><div class="side-foot">SL FIRMWARE FACTORY<br>LOCAL · DEV 0.4.1</div></aside><main>
 <div id="home-page" class="page-view active"><section class="hero"><p class="eyebrow">CENTRAL DE FIRMWARE ONU</p><h1>Organize, catalogue e valide seus firmwares.</h1>
 <p>Base local para Huawei, FiberHome, ZTE, VSOL e Intelbras.</p><div id="status" class="status">Iniciando...</div><p id="update-message" class="update-message" aria-live="polite"></p></section>
 <section class="stats"><div class="stat"><b id="firmware-count">0</b><span>Firmwares cadastrados</span></div><div class="stat"><b id="source-count">0</b><span>Fontes registradas</span></div><div class="stat"><b id="device-count">0</b><span>MACs cadastrados</span></div></section>
@@ -22,7 +22,37 @@
 <label>Observações<textarea name="notes" rows="2"></textarea></label>
 <button type="submit">Salvar MAC</button><p id="device-message" class="message"></p></form></section>
 <section class="panel"><h2>Equipamentos cadastrados</h2><label>Pesquisar MAC, IP ou identificação<input id="device-search" placeholder="Digite parte do MAC ou IP"></label><div class="table-wrap"><table><thead><tr><th>MAC</th><th>IP</th><th>Fabricante / modelo</th></tr></thead><tbody id="device-rows"><tr><td colspan="3">Nenhum MAC cadastrado.</td></tr></tbody></table></div></section></div>
-<div id="firmware-page" class="page-view"><div class="columns">
+<section id="assets-page" class="page-view">
+<section class="panel scanner-hero olt-hero"><p class="eyebrow">ASSET MANAGEMENT / INVENTORY</p><h1>Cadastro central de OLTs e ONUs</h1><p>Cadastre os equipamentos e relacione cada ONU/ONT à sua OLT. Os dados ficam no banco local.</p></section>
+<div class="columns">
+<section class="panel"><h2>Cadastrar OLT</h2><form id="asset-olt-form">
+<label>Identificação<input name="name" required placeholder="Ex.: OLT Guarulhos POP 01"></label>
+<label>Fabricante<select name="vendor" required><option>ZTE</option><option>Huawei</option><option>FiberHome</option><option>VSOL</option><option>Intelbras</option><option>TP-Link</option></select></label>
+<label>Modelo<input name="model" required placeholder="Ex.: C320 / MA5800"></label>
+<label>IP de gerenciamento<input name="management_ip" required placeholder="192.168.10.10"></label>
+<label>POP / local<input name="pop" placeholder="Ex.: Guarulhos - POP Centro"></label>
+<label>Versão de firmware<input name="firmware_version" placeholder="Se conhecida"></label>
+<label>Observações<textarea name="notes" rows="2"></textarea></label>
+<button type="submit">Salvar OLT</button><p id="asset-olt-message" class="message"></p></form></section>
+<section class="panel"><h2>Cadastrar ONU / ONT</h2><form id="asset-onu-form">
+<label>OLT vinculada<select name="olt_id" id="asset-onu-olt" required><option value="">Cadastre uma OLT primeiro</option></select></label>
+<label>Número de série<input name="serial_number" required placeholder="Serial da etiqueta"></label>
+<label>MAC address<input name="mac_address" placeholder="AA:BB:CC:DD:EE:FF"></label>
+<label>Modelo<input name="model" placeholder="Modelo da ONU"></label>
+<label>Porta PON<input name="pon_port" placeholder="Ex.: 1/1/1"></label>
+<label>IP da ONU (opcional)<input name="ip_address" placeholder="192.168.10.100"></label>
+<label>Status<select name="status"><option>Não verificado</option><option>Online</option><option>Offline</option><option>Não autorizado</option><option>Sinal baixo</option><option>Atenção</option></select></label>
+<label>Potência RX (dBm)<input name="rx_power_dbm" placeholder="Ex.: -23.5"></label>
+<label>Contrato / cliente<input name="customer_ref" placeholder="Código do contrato"></label>
+<label>Observações<textarea name="notes" rows="2"></textarea></label>
+<button type="submit">Salvar ONU</button><p id="asset-onu-message" class="message"></p></form></section></div>
+<section class="panel"><div class="section-head"><div><h2>Inventário de OLTs</h2><p class="muted">Equipamentos cadastrados localmente.</p></div><button type="button" id="asset-refresh">Atualizar lista</button></div>
+<div class="table-wrap"><table><thead><tr><th>Identificação</th><th>Fabricante / modelo</th><th>IP gerenciamento</th><th>POP</th><th>Firmware</th><th>ONUs</th></tr></thead><tbody id="asset-olt-rows"><tr><td colspan="6">Carregando...</td></tr></tbody></table></div></section>
+<section class="panel"><h2>Inventário de ONUs / ONTs</h2><div class="table-wrap"><table><thead><tr><th>Serial</th><th>OLT</th><th>Modelo</th><th>Porta PON</th><th>MAC</th><th>Status</th><th>RX (dBm)</th><th>Contrato</th></tr></thead><tbody id="asset-onu-rows"><tr><td colspan="8">Nenhuma ONU cadastrada.</td></tr></tbody></table></div></section>
+<section class="panel"><h2>Auditoria de cadastros</h2><div class="table-wrap"><table><thead><tr><th>Data</th><th>Ação</th><th>Tipo</th><th>Resumo</th></tr></thead><tbody id="asset-audit-rows"><tr><td colspan="4">Sem registros.</td></tr></tbody></table></div></section>
+<p class="warning">Este módulo registra inventário manual. Ele ainda não provisiona nem altera OLTs/ONUs, e não lê potência óptica automaticamente. Essas funções dependem de validação por fabricante, modelo e firmware.</p>
+</section>
+<section id="olt-page" class="page-view"><section class="panel scanner-hero olt-hero"><p class="eyebrow">OLT MANAGEMENT / READ ONLY</p><h1>Inventário de OLTs</h1><p>Primeira etapa: identidade, interfaces e componentes físicos via MIBs padrão. Sem comandos de configuração.</p></section><section class="panel integration-panel"><h2>Consultar OLT por SNMPv2c</h2><p class="muted">Use uma comunidade SNMP somente leitura. A comunidade é usada apenas durante a consulta e não é salva no aplicativo. Requer Net-SNMP (snmpwalk) instalado no Windows.</p><form id="olt-form" class="olt-form"><label>Fabricante / modelo<select name="model" required><option value="zte_c320">ZTE C320</option><option value="zte_c620">ZTE C620</option><option value="fiberhome_an5516">FiberHome AN5516</option><option value="huawei_ma5600">Huawei MA5600</option><option value="huawei_ma5800">Huawei MA5800</option></select></label><label>IP de gerenciamento<input name="host" required placeholder="192.168.10.10"></label><label>Comunidade SNMP somente leitura<input name="community" type="password" required autocomplete="off"></label><button type="submit">Ler inventário da OLT</button><p id="olt-message" class="message" aria-live="polite"></p></form></section><section id="olt-results" class="panel"><h2>Resultado do inventário</h2><p class="muted">Aguardando consulta.</p></section><p class="warning">A leitura inicial utiliza MIBs padrão. Inventário detalhado de placas, PON, ONUs/ONTs, serial e potência óptica será habilitado após validar os MIBs e a versão de firmware de cada família. Nenhuma atualização ou alteração será executada.</p></section><div id="firmware-page" class="page-view"><div class="columns">
 <section class="panel"><h2>Importar firmware</h2><p class="muted">Adicione um arquivo obtido legitimamente. O sistema calcula o SHA-256 e sinaliza duplicados.</p>
 <form id="firmware-form" enctype="multipart/form-data">
 <label>Fabricante<select name="manufacturer" id="manufacturer" required></select></label>

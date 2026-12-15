@@ -87,3 +87,46 @@ async function runConnector(formId,endpoint,messageId){
 runConnector("mikrotik-form","/api/network/mikrotik","mikrotik-message");
 runConnector("snmp-form","/api/network/snmp","snmp-message");
 runConnector("zabbix-form","/api/network/zabbix","zabbix-message");
+
+
+const oltForm=$("olt-form");
+oltForm?.addEventListener("submit",async e=>{
+ e.preventDefault();
+ const button=oltForm.querySelector("button"),message=$("olt-message"),panel=$("olt-results");
+ button.disabled=true;button.textContent="CONSULTANDO OLT...";
+ message.textContent="Consulta SNMP somente leitura em andamento.";
+ panel.innerHTML="<h2>Resultado do inventário</h2><p class='muted'>Consultando...</p>";
+ try{
+  const d=await api("/api/olts/inventory",{method:"POST",body:new FormData(oltForm)});
+  const ident=d.identity||{};
+  const escRows=rows=>rows?.length?rows.map(x=>"<tr><td class='hash'>"+esc(x.oid)+"</td><td>"+esc(x.value)+"</td></tr>").join(""):"<tr><td colspan='2'>Não informado pela OLT.</td></tr>";
+  panel.innerHTML="<h2>"+esc(d.vendor)+" "+esc(d.model_selected)+" · "+esc(d.host)+"</h2><div class='olt-summary'><div><b>"+esc(ident.name||"—")+"</b><span>Nome do equipamento</span></div><div><b>"+esc(d.counts.interfaces)+"</b><span>Interfaces</span></div><div><b>"+esc(d.counts.physical_entities)+"</b><span>Componentes físicos</span></div></div><p>"+esc(ident.description||"Descrição não retornada")+"</p><p class='muted'>Object ID: "+esc(ident.object_id||"—")+" · Uptime: "+esc(ident.uptime||"—")+"</p><h3>Interfaces</h3><div class='table-wrap'><table><thead><tr><th>OID</th><th>Valor</th></tr></thead><tbody>"+escRows(d.interfaces)+"</tbody></table></div><h3>Componentes físicos</h3><div class='table-wrap'><table><thead><tr><th>OID</th><th>Descrição</th></tr></thead><tbody>"+escRows(d.physical_entities)+"</tbody></table></div><h3>Limitações desta leitura</h3><ul>"+d.limitations.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>";
+  message.textContent="Leitura concluída. Nenhuma configuração foi alterada.";
+ }catch(err){message.textContent=err.message;panel.innerHTML="<h2>Resultado do inventário</h2><p class='message error'>"+esc(err.message)+"</p>"}
+ finally{button.disabled=false;button.textContent="Ler inventário da OLT"}
+});
+
+
+// Persistent OLT / ONU asset registry
+async function loadAssetRegistry(){
+ const [olts,onus,audit]=await Promise.all([api("/api/assets/olts"),api("/api/assets/onus"),api("/api/assets/audit?limit=50")]);
+ const select=$("asset-onu-olt");
+ const selected=select.value;
+ select.innerHTML='<option value="">Selecione a OLT</option>'+olts.map(o=>'<option value="'+o.id+'">'+esc(o.name)+' · '+esc(o.management_ip)+'</option>').join("");
+ if(olts.some(o=>String(o.id)===selected))select.value=selected;
+ $("asset-olt-rows").innerHTML=olts.length?olts.map(o=>'<tr><td>'+esc(o.name)+'</td><td>'+esc(o.vendor)+' / '+esc(o.model)+'</td><td class="hash">'+esc(o.management_ip)+'</td><td>'+esc(o.pop||"—")+'</td><td>'+esc(o.firmware_version||"—")+'</td><td>'+esc(o.onu_count)+'</td></tr>').join(""):'<tr><td colspan="6">Nenhuma OLT cadastrada.</td></tr>';
+ $("asset-onu-rows").innerHTML=onus.length?onus.map(n=>'<tr><td class="hash">'+esc(n.serial_number)+'</td><td>'+esc(n.olt_name)+'</td><td>'+esc(n.model||"—")+'</td><td>'+esc(n.pon_port||"—")+'</td><td class="hash">'+esc(n.mac_address||"—")+'</td><td>'+esc(n.status)+'</td><td>'+esc(n.rx_power_dbm||"—")+'</td><td>'+esc(n.customer_ref||"—")+'</td></tr>').join(""):'<tr><td colspan="8">Nenhuma ONU cadastrada.</td></tr>';
+ $("asset-audit-rows").innerHTML=audit.length?audit.map(a=>'<tr><td>'+esc(a.created_at)+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.asset_type)+'</td><td>'+esc(a.summary)+'</td></tr>').join(""):'<tr><td colspan="4">Sem registros.</td></tr>';
+}
+$("asset-olt-form")?.addEventListener("submit",async e=>{
+ e.preventDefault();const msg=$("asset-olt-message"),button=e.target.querySelector("button");button.disabled=true;msg.textContent="Salvando OLT...";
+ try{const d=await api("/api/assets/olts",{method:"POST",body:new FormData(e.target)});msg.textContent=d.message;msg.className="message success";e.target.reset();await loadAssetRegistry()}
+ catch(err){msg.textContent=err.message;msg.className="message error"}finally{button.disabled=false}
+});
+$("asset-onu-form")?.addEventListener("submit",async e=>{
+ e.preventDefault();const msg=$("asset-onu-message"),button=e.target.querySelector("button");button.disabled=true;msg.textContent="Salvando ONU/ONT...";
+ try{const d=await api("/api/assets/onus",{method:"POST",body:new FormData(e.target)});msg.textContent=d.message;msg.className="message success";e.target.reset();await loadAssetRegistry()}
+ catch(err){msg.textContent=err.message;msg.className="message error"}finally{button.disabled=false}
+});
+$("asset-refresh")?.addEventListener("click",()=>loadAssetRegistry().catch(e=>alert(e.message)));
+loadAssetRegistry().catch(e=>console.warn("Inventário de ativos:",e.message));
