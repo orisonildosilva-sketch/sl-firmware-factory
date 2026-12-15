@@ -60,7 +60,7 @@ def _parse(lines):
         if " = " not in line:
             continue
         left, value = line.split(" = ", 1)
-        value = re.sub(r"^(?:STRING|INTEGER|Timeticks|OID|Hex-STRING|Gauge32|Counter32):\\s*", "", value).strip().strip('"')
+        value = re.sub(r"^(?:STRING|INTEGER|Timeticks|OID|Hex-STRING|Gauge32|Counter32):\s*", "", value).strip().strip('"')
         rows.append({"oid": left.strip(), "value": value})
     return rows
 
@@ -69,7 +69,7 @@ def _indexed_values(rows):
     """Convert numeric OID suffixes into stable table index/value pairs."""
     indexed = {}
     for row in rows:
-        match = re.search(r"\\.(\\d+)$", row.get("oid", ""))
+        match = re.search(r"\.(\d+)$", row.get("oid", ""))
         if match:
             indexed[int(match.group(1))] = row.get("value", "")
     return indexed
