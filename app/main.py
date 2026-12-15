@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 APP_NAME = "SL Firmware Factory"
-APP_VERSION = "0.4.1"
+APP_VERSION = "0.5.0"
 UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/orisonildosilva-sketch/sl-firmware-factory-updates/main/latest.json"
 UPDATE_RELEASE_PREFIX = "https://github.com/orisonildosilva-sketch/sl-firmware-factory-updates/releases/download/"
 DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SemLimite" / "SLFirmwareFactory"
@@ -425,6 +425,122 @@ def discover_network(target: str = Form("")):
     return {"networks": [{"cidr": str(n["network"]), "interface": n["interface"]} for n in networks],
             "count": len(results), "mac_count": sum(bool(x.get("mac_address")) for x in results),
             "method": method, "nmap_available": bool(nmap), "devices": results}
+
+
+def http_json(url, payload=None, headers=None, auth=None, timeout=12):
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request = urllib.request.Request(url, data=data, headers=headers or {}, method="POST" if data else "GET")
+    if auth:
+        import base64
+        token = base64.b64encode((auth[0] + ":" + auth[1]).encode()).decode()
+        request.add_header("Authorization", "Basic " + token)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read(2 * 1024 * 1024)
+        return json.loads(raw.decode("utf-8")) if raw else {}
+    except Exception as exc:
+        raise HTTPException(502, f"Falha na consulta ao equipamento/servidor: {exc}")
+
+@app.post("/api/network/mikrotik")
+def scan_mikrotik(host: str = Form(...), username: str = Form(...), password: str = Form(...)):
+    base = host.strip().rstrip("/")
+    if not base.startswith("https://"):
+        raise HTTPException(400, "Use a URL HTTPS da API REST do MikroTik, por exemplo https://192.168.88.1.")
+    if len(password) < 1 or not username.strip():
+        raise HTTPException(400, "Informe usuário e senha de leitura.")
+    headers = {"Accept": "application/json"}
+    endpoints = {
+        "identity": "/rest/system/identity",
+        "resource": "/rest/system/resource",
+        "arp": "/rest/ip/arp",
+        "leases": "/rest/ip/dhcp-server/lease",
+        "bridge_hosts": "/rest/interface/bridge/host"
+    }
+    data = {}
+    for key, path in endpoints.items():
+        try:
+            data[key] = http_json(base + path, headers=headers, auth=(username.strip(), password), timeout=15)
+        except HTTPException:
+            if key in ("identity", "resource"):
+                raise
+            data[key] = []
+    devices = {}
+    for source in ("arp", "leases", "bridge_hosts"):
+        rows = data.get(source) or []
+        if isinstance(rows, dict): rows = [rows]
+        for row in rows:
+            mac = str(row.get("mac-address") or row.get("mac") or "").replace("-", ":").upper()
+            ip = str(row.get("address") or row.get("active-address") or row.get("ip-address") or "")
+            if not MAC_RE.match(mac): continue
+            item = devices.setdefault(mac, {"mac_address": mac, "ip_address": ip, "source": "MikroTik"})
+            item["vlan"] = row.get("vlan-id") or row.get("vid") or item.get("vlan", "")
+            item["port"] = row.get("on-interface") or row.get("interface") or row.get("bridge-port") or item.get("port", "")
+            item["hostname"] = row.get("host-name") or row.get("comment") or item.get("hostname", "")
+    identity = data.get("identity") or {}
+    name = identity.get("name", "MikroTik") if isinstance(identity, dict) else "MikroTik"
+    return {"connector": "MikroTik REST", "device_name": name, "model": (data.get("resource") or {}).get("board-name", ""),
+            "count": len(devices), "devices": list(devices.values()),
+            "note": "Consultas somente de leitura. Para dados de VLAN/porta completos, habilite bridge host table e permissões read."}
+
+@app.post("/api/network/zabbix")
+def scan_zabbix(url: str = Form(...), token: str = Form(...)):
+    endpoint = url.strip().rstrip("/")
+    if not endpoint.startswith("https://") or not endpoint.endswith("api_jsonrpc.php"):
+        raise HTTPException(400, "Informe a URL HTTPS completa terminando em api_jsonrpc.php.")
+    if not token.strip():
+        raise HTTPException(400, "Informe um token API do Zabbix com permissão de leitura.")
+    def call(method, params):
+        payload = {"jsonrpc":"2.0","method":method,"params":params,"id":1}
+        result = http_json(endpoint, payload, {"Content-Type":"application/json-rpc","Authorization":"Bearer "+token.strip()}, timeout=20)
+        if result.get("error"):
+            raise HTTPException(502, "Zabbix: " + str(result["error"].get("data") or result["error"].get("message") or "erro na API"))
+        return result.get("result", [])
+    hosts = call("host.get", {"output":["hostid","host","name","status"],"selectInterfaces":["ip","dns","type","main"],"selectInventory":["type","type_full","model","vendor","serialno_a"]})
+    devices=[]
+    for host in hosts:
+        inv=host.get("inventory") or {}
+        for iface in host.get("interfaces") or []:
+            ip=iface.get("ip") or ""
+            if ip and ip != "127.0.0.1":
+                devices.append({"ip_address":ip,"mac_address":"","hostname":host.get("name") or host.get("host"),
+                                "model":inv.get("model") or inv.get("type_full") or "",
+                                "manufacturer":inv.get("vendor") or "", "source":"Zabbix",
+                                "host_id":host.get("hostid")})
+    return {"connector":"Zabbix API","count":len(devices),"devices":devices,
+            "note":"Inventário obtido dos hosts e interfaces cadastrados no Zabbix; MAC depende do inventário SNMP/host."}
+
+@app.post("/api/network/snmp")
+def scan_snmp(host: str = Form(...), community: str = Form(...), version: str = Form("2c")):
+    target=host.strip()
+    if not re.fullmatch(r"[A-Za-z0-9.:-]+", target):
+        raise HTTPException(400, "Informe um IP ou hostname válido.")
+    if version not in ("2c",):
+        raise HTTPException(400, "Nesta versão, o scanner SNMP aceita somente SNMPv2c.")
+    exe=shutil.which("snmpwalk")
+    if not exe:
+        raise HTTPException(501, "snmpwalk não encontrado. Instale o Net-SNMP no Windows e adicione a pasta bin ao PATH.")
+    if not community.strip() or len(community)>128:
+        raise HTTPException(400, "Informe a comunidade SNMP de leitura.")
+    oids={"system": "1.3.6.1.2.1.1.1.0", "name":"1.3.6.1.2.1.1.5.0",
+          "ports":"1.3.6.1.2.1.2.2.1.2", "fdb":"1.3.6.1.2.1.17.4.3.1.1",
+          "fdb_port":"1.3.6.1.2.1.17.4.3.1.2"}
+    result={}
+    for key,oid in oids.items():
+        try:
+            proc=subprocess.run([exe,"-v",version,"-c",community.strip(),"-On","-t","2","-r","1",target,oid],
+                                capture_output=True,text=True,timeout=25)
+            result[key]=proc.stdout.splitlines() if proc.returncode in (0,1) else []
+        except subprocess.TimeoutExpired:
+            result[key]=[]
+    macs=[]
+    for line in result["fdb"]:
+        match=re.search(r"\.1\.3\.6\.1\.2\.1\.17\.4\.3\.1\.1\.((?:\d+\.){5}\d+)\s*=\s*Hex-STRING:\s*((?:[0-9A-Fa-f]{2}\s*){6})",line)
+        if match:
+            mac=":".join(re.findall(r"[0-9A-Fa-f]{2}",match.group(2))).upper()
+            macs.append({"mac_address":mac,"ip_address":"","source":"SNMP","switch_ip":target})
+    return {"connector":"SNMPv2c","switch_ip":target,"system":result["system"],"system_name":result["name"],
+            "ports":result["ports"],"count":len(macs),"devices":macs,
+            "note":"Tabela FDB do bridge MIB. O mapeamento MAC→porta/VLAN depende de Q-BRIDGE-MIB e suporte do fabricante."}
 
 @app.get("/api/devices")
 def list_devices(q: str = ""):
