@@ -31,8 +31,8 @@ OIDS = {
     "ifOperStatus": "1.3.6.1.2.1.2.2.1.8",
     "entityDescr": "1.3.6.1.2.1.47.1.1.1.1.2",
     "entityName": "1.3.6.1.2.1.47.1.1.1.1.7",
-    "entityHardwareRev": "1.3.6.1.2.1.47.1.1.1.1. hw",
-    "entityFirmwareRev": "1.3.6.1.2.1.47.1.1.1.1. firmware",
+    "entityHardwareRev": "1.3.6.1.2.1.47.1.1.1.1.8",
+    "entityFirmwareRev": "1.3.6.1.2.1.47.1.1.1.1.9",
     "entitySerial": "1.3.6.1.2.1.47.1.1.1.1.11",
 }
 
