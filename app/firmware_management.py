@@ -232,6 +232,7 @@ def create_task(
             if len(targets) != len(set(ids)):
                 raise HTTPException(400, "Uma ou mais ONUs não foram encontradas.")
             incompatible = [str(t["id"]) for t in targets if
+                t["vendor"].strip().lower() != firmware["vendor"].strip().lower() or
                 t["model"].strip().lower() != firmware["model"].strip().lower() or
                 (firmware["hardware_revision"] and t["hardware_revision"].strip().lower() != firmware["hardware_revision"].strip().lower())]
             if incompatible:
