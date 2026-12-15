@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SL Firmware Factory</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header><div class="brand">SL <span>Firmware Factory</span></div><small>SEM LIMITE TELECOM · DEV 0.3.0</small></header>
+<body><header><div class="brand">SL <span>Firmware Factory</span></div><div class="header-actions"><small>SEM LIMITE TELECOM · DEV 0.4.0</small><button id="update-button" type="button" class="update-button">Verificar atualizações</button></div></header>
 <main>
 <section class="hero"><p class="eyebrow">CENTRAL DE FIRMWARE ONU</p><h1>Organize, catalogue e valide seus firmwares.</h1>
-<p>Base local para Huawei, FiberHome, ZTE, VSOL e Intelbras.</p><div id="status" class="status">Iniciando...</div></section>
+<p>Base local para Huawei, FiberHome, ZTE, VSOL e Intelbras.</p><div id="status" class="status">Iniciando...</div><p id="update-message" class="update-message" aria-live="polite"></p></section>
 <section class="stats"><div class="stat"><b id="firmware-count">0</b><span>Firmwares cadastrados</span></div><div class="stat"><b id="source-count">0</b><span>Fontes registradas</span></div><div class="stat"><b id="device-count">0</b><span>MACs cadastrados</span></div></section>
 <section class="panel"><h2>Fabricantes prioritários</h2><div id="manufacturers" class="manufacturers"></div></section>
 <section class="panel network-panel"><div class="section-head"><div><h2>Localizar MAC na rede</h2><p class="muted">Varre as redes IPv4 locais do computador e consulta a tabela ARP para identificar IP e MAC.</p></div><button id="scan-button" type="button">Buscar dispositivos na rede</button></div><p id="scan-message" class="message"></p><div class="table-wrap"><table><thead><tr><th>Endereço IP</th><th>MAC Address</th><th>Ação</th></tr></thead><tbody id="scan-rows"><tr><td colspan="3">Clique em buscar para iniciar.</td></tr></tbody></table></div></section>
