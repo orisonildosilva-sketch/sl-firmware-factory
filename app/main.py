@@ -14,6 +14,8 @@ import urllib.request
 import urllib.parse
 import uuid
 import webbrowser
+import shutil
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import uvicorn
@@ -358,6 +360,71 @@ def scan_network():
     return {"networks": [{"ip":n["ip"],"cidr":str(n["network"]), "interface": n["interface"]} for n in networks],
             "count": len(results), "devices": results,
             "message": "Varredura concluída usando o cache de vizinhos IPv4 do Windows e a tabela ARP."}
+
+
+@app.post("/api/network/discover")
+def discover_network(target: str = Form("")):
+    """Read-only discovery of a private IPv4 range; Nmap is optional."""
+    if os.name != "nt":
+        raise HTTPException(501, "A descoberta automática está disponível no Windows.")
+    if target.strip():
+        try:
+            network = ipaddress.ip_network(target.strip(), strict=False)
+        except ValueError:
+            raise HTTPException(400, "Informe uma faixa IPv4 válida, por exemplo 192.168.10.0/24.")
+        if not isinstance(network, ipaddress.IPv4Network) or not network.is_private:
+            raise HTTPException(400, "Informe somente uma faixa IPv4 privada da sua rede.")
+        if network.num_addresses > 4096:
+            raise HTTPException(400, "Limite de 4096 endereços por varredura. Divida em sub-redes menores.")
+        networks = [{"ip": "", "network": network, "interface": "Faixa informada"}]
+    else:
+        networks = get_local_networks()
+    found = {}
+    nmap = shutil.which("nmap")
+    method = "Nmap + ARP" if nmap else "Windows ARP"
+    if nmap:
+        for item in networks:
+            try:
+                proc = subprocess.run([nmap, "-sn", "-n", "-oX", "-", str(item["network"])],
+                                      capture_output=True, text=True, timeout=180)
+                if proc.returncode not in (0, 1):
+                    continue
+                root = ET.fromstring(proc.stdout)
+                for host in root.findall("host"):
+                    state = host.find("status")
+                    if state is not None and state.get("state") != "up":
+                        continue
+                    ip = next((a.get("addr") for a in host.findall("address") if a.get("addrtype") == "ipv4"), None)
+                    mac = next((a.get("addr") for a in host.findall("address") if a.get("addrtype") == "mac"), "")
+                    if ip:
+                        found[ip] = {"ip_address": ip, "mac_address": mac.upper()}
+            except (subprocess.TimeoutExpired, ET.ParseError, OSError):
+                continue
+    else:
+        for item in networks:
+            hosts = list(item["network"].hosts())
+            with ThreadPoolExecutor(max_workers=96) as pool:
+                list(pool.map(ping_host, hosts))
+    for ip, mac in read_arp_table().items():
+        try:
+            if any(ipaddress.IPv4Address(ip) in n["network"] for n in networks):
+                found.setdefault(ip, {"ip_address": ip, "mac_address": mac})
+                if not found[ip].get("mac_address"):
+                    found[ip]["mac_address"] = mac
+        except ValueError:
+            pass
+    results = sorted(found.values(), key=lambda x: tuple(int(v) for v in x["ip_address"].split(".")))
+    with db() as conn:
+        for item in results:
+            mac = item.get("mac_address", "")
+            if mac and MAC_RE.match(mac):
+                conn.execute("""INSERT INTO devices(mac_address,ip_address,label,notes)
+                    VALUES(?,?,?,?) ON CONFLICT(mac_address) DO UPDATE SET
+                    ip_address=excluded.ip_address, updated_at=CURRENT_TIMESTAMP""",
+                    (mac, item["ip_address"], "Descoberto pelo SL Network Scanner", "Origem: " + method))
+    return {"networks": [{"cidr": str(n["network"]), "interface": n["interface"]} for n in networks],
+            "count": len(results), "mac_count": sum(bool(x.get("mac_address")) for x in results),
+            "method": method, "nmap_available": bool(nmap), "devices": results}
 
 @app.get("/api/devices")
 def list_devices(q: str = ""):
